@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="UTF-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+		<meta name="color-scheme" content="dark" />
+		<title>Voice Lab &amp; DSP Test — Roland TR-808</title>
+		<link rel="icon" href="data:," />
+		<link rel="stylesheet" href="./style.css" />
+	</head>
+	<body>
+		<div class="shell">
+			<header class="top-bar">
+				<div>
+					<h1><span>TR-808</span> Voice Lab &amp; DSP Diagnostics</h1>
+					<p>
+						Audition all 16 analog circuits at 4 V / 9 V / 14 V trigger voltages and run
+						real-time DSP verification tests.
+					</p>
+				</div>
+				<nav aria-label="Pages">
+					<a href="./index.html">TR-808 Studio</a>
+					<a href="./test.html" aria-current="page">Voice Lab &amp; DSP Test</a>
+				</nav>
+			</header>
+
+			<main>
+				<div class="lab-toolbar">
+					<button type="button" class="action-btn" id="run-all-voices">
+						Sweep All 16 Voices
+					</button>
+					<button type="button" class="action-btn" id="test-choke">
+						Test Q23 Hi-Hat Choke (OH → CH)
+					</button>
+					<button type="button" class="action-btn" id="test-retrigger">
+						Test BD Retrigger Memory
+					</button>
+					<button type="button" class="action-btn" id="run-diagnostics">
+						Run DSP Self-Test Suite
+					</button>
+				</div>
+
+				<div class="scope-panel">
+					<canvas id="lab-scope" width="1160" height="160"></canvas>
+				</div>
+
+				<div id="diag-results" class="diag-list"></div>
+
+				<h2 class="section-title">All 16 TR-808 Voice Circuits</h2>
+				<div class="voice-grid" id="voice-grid"></div>
+			</main>
+		</div>
+		<script type="module" src="./test.ts"></script>
+	</body>
+</html>

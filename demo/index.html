@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="UTF-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+		<meta name="color-scheme" content="dark" />
+		<title>Roland TR-808 DSP — Audiobus Output &amp; Web Component</title>
+		<link rel="icon" href="data:," />
+		<link rel="stylesheet" href="./style.css" />
+	</head>
+	<body>
+		<div class="shell">
+			<header class="top-bar">
+				<div>
+					<h1><span>TR-808</span> Rhythm Composer DSP</h1>
+					<p>
+						Physically-informed WebAudio AudioWorklet synthesizer &amp; standalone
+						<code>&lt;tr-808&gt;</code> Web Component
+					</p>
+				</div>
+				<nav aria-label="Pages">
+					<a href="./index.html" aria-current="page">TR-808 Studio</a>
+					<a href="./test.html">Voice Lab &amp; DSP Test</a>
+					<button type="button" class="action-btn" id="midi-btn">Connect MIDI</button>
+					<span class="midi-status" id="midi-status"></span>
+				</nav>
+			</header>
+
+			<main>
+				<tr-808 id="machine" preset="planet-rock"></tr-808>
+
+				<h2 class="section-title">Classic 808 Presets</h2>
+				<div class="preset-grid" id="preset-grid" role="list"></div>
+
+				<h2 class="section-title">Architecture &amp; Standalone Usage</h2>
+				<div class="info-grid">
+					<article class="card">
+						<h3>Drop-In Web Component</h3>
+						<pre><code>&lt;script type="module"&gt;
+  import "audiobus-output-808/element"
+&lt;/script&gt;
+
+&lt;tr-808 preset="planet-rock" bpm="127"&gt;&lt;/tr-808&gt;</code></pre>
+					</article>
+					<article class="card">
+						<h3>Schematic &amp; Academic DSP Highlights</h3>
+						<ul>
+							<li>
+								<strong>Bridged-T Resonators (DAFx-14):</strong> ZDF TPT-SVF with
+								pulse shaper <code>H_ps(s)</code>, diode clamping, and Q43 6 ms
+								attack pitch-sigh into 56 Hz.
+							</li>
+							<li>
+								<strong>6-Oscillator Schmitt Bank (ICMC-14):</strong> Free-running
+								PolyBLEP square waves at 800, 540, 522.7, 369.6, 304.4, and 205.3 Hz.
+							</li>
+							<li>
+								<strong>Swing-Type VCAs &amp; Q23 Choke:</strong> Asymmetric
+								dynamic-rail compression and instant hardware Open→Closed Hi-Hat
+								choke.
+							</li>
+							<li>
+								<strong>Common Trigger Bus:</strong> 1 ms pulse scaling +4 V to +14 V
+								via velocity and global Accent (VR3).
+							</li>
+						</ul>
+					</article>
+				</div>
+			</main>
+		</div>
+		<script type="module" src="./demo.ts"></script>
+	</body>
+</html>
