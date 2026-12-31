@@ -1,6 +1,6 @@
 {
 	"name": "audiobus-output-808",
-	"version": "1.0.0",
+	"version": "2.0.0",
 	"description": "Physically-informed Roland TR-808 Rhythm Composer WebAudio AudioWorklet DSP, standalone <tr-808> Web Component, and HarmonEASY output",
 	"license": "AGPL-3.0-or-later",
 	"type": "module",
@@ -10,6 +10,7 @@
 		".": "./index.ts",
 		"./parameters": "./src/parameters.ts",
 		"./presets": "./src/presets.ts",
+		"./kits": "./src/kits.ts",
 		"./processor": "./src/processor.js",
 		"./engine": "./src/tr-808-engine.ts",
 		"./element": "./src/tr-808-element.ts"

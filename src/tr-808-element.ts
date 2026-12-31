@@ -13,11 +13,15 @@ import {
 	type TR808VoiceId
 } from "./parameters.ts"
 import {
-	TR808_PRESETS,
-	TR808_PRESET_LIST,
-	type StepState,
-	type TR808Preset
-} from "./presets.ts"
+	resolveTR808Kit,
+	TR808_KIT_LIST,
+	TR808_KITS,
+	TR808_VOICE_PRESETS,
+	type TR808Kit
+} from "./kits.ts"
+import { Knob } from "./knob.ts"
+import { TR808_PRESETS, TR808_PRESET_LIST, type StepState, type TR808Preset } from "./presets.ts"
+import { STYLES } from "./style.ts"
 
 interface ChannelStripDef {
 	readonly title: string
@@ -46,7 +50,7 @@ const CHANNEL_STRIPS: readonly ChannelStripDef[] = [
 		]
 	},
 	{
-		title: "Low Tom / Conga",
+		title: "Low Tom / Low Conga",
 		voices: ["lt", "lc"],
 		params: [
 			{ key: "ltLevel", label: "Level" },
@@ -54,7 +58,7 @@ const CHANNEL_STRIPS: readonly ChannelStripDef[] = [
 		]
 	},
 	{
-		title: "Mid Tom / Conga",
+		title: "Mid Tom / Mid Conga",
 		voices: ["mt", "mc"],
 		params: [
 			{ key: "mtLevel", label: "Level" },
@@ -62,7 +66,7 @@ const CHANNEL_STRIPS: readonly ChannelStripDef[] = [
 		]
 	},
 	{
-		title: "Hi Tom / Conga",
+		title: "Hi Tom / Hi Conga",
 		voices: ["ht", "hc"],
 		params: [
 			{ key: "htLevel", label: "Level" },
@@ -70,20 +74,20 @@ const CHANNEL_STRIPS: readonly ChannelStripDef[] = [
 		]
 	},
 	{
-		title: "Rim / Claves",
+		title: "Rim Shot / Claves",
 		voices: ["rs", "cl"],
 		params: [
-			{ key: "rsLevel", label: "RS Lvl" },
-			{ key: "clLevel", label: "CL Lvl" }
+			{ key: "rsLevel", label: "RS Level" },
+			{ key: "clLevel", label: "CL Level" }
 		]
 	},
 	{
-		title: "Clap / Maracas",
+		title: "Hand Clap / Maracas",
 		voices: ["cp", "ma"],
 		params: [
-			{ key: "cpLevel", label: "CP Lvl" },
-			{ key: "cpReverb", label: "Reverb" },
-			{ key: "maLevel", label: "MA Lvl" }
+			{ key: "cpLevel", label: "CP Level" },
+			{ key: "cpReverb", label: "CP Tail" },
+			{ key: "maLevel", label: "MA Level" }
 		]
 	},
 	{
@@ -137,393 +141,6 @@ const KEY_TO_VOICE: Record<string, TR808VoiceId> = {
 	KeyI: "ch"
 }
 
-const STYLES = `
-:host {
-	display: block;
-	container-type: inline-size;
-	width: 100%;
-	color: #ece8dc;
-	font: 11px/1.3 "Inter", system-ui, -apple-system, sans-serif;
-	color-scheme: dark;
-	user-select: none;
-}
-* { box-sizing: border-box; }
-.chassis {
-	background:
-		repeating-linear-gradient(0deg, rgba(255,255,255,0.014) 0 1px, transparent 1px 3px),
-		linear-gradient(180deg, #25272b 0%, #17191c 100%);
-	border: 1px solid #3f434a;
-	border-bottom: 7px solid #0e0f11;
-	border-radius: 12px;
-	padding: 16px 18px 18px;
-	box-shadow: inset 0 1px 0 rgba(255,255,255,0.09), 0 12px 32px rgba(0,0,0,0.52);
-}
-header {
-	display: flex;
-	flex-wrap: wrap;
-	align-items: center;
-	justify-content: space-between;
-	gap: 12px;
-	padding-bottom: 12px;
-	border-bottom: 4px solid #d94126;
-	position: relative;
-}
-header::after {
-	content: "";
-	position: absolute;
-	left: 0;
-	right: 0;
-	bottom: -7px;
-	height: 2px;
-	background: linear-gradient(90deg, #d94126 0 25%, #e37625 25% 50%, #e6b830 50% 75%, #e8e3d5 75% 100%);
-}
-.brand {
-	display: flex;
-	align-items: center;
-	gap: 14px;
-}
-.brand-text {
-	display: flex;
-	flex-direction: column;
-	gap: 2px;
-}
-.brand-title {
-	display: flex;
-	align-items: baseline;
-	gap: 9px;
-}
-.brand h2 {
-	margin: 0;
-	font-size: 28px;
-	font-weight: 900;
-	letter-spacing: -0.05em;
-	color: #e37625;
-	text-shadow: 0 1px 0 rgba(0,0,0,0.6);
-}
-.brand .badge {
-	font-size: 10px;
-	font-weight: 800;
-	letter-spacing: 0.16em;
-	text-transform: uppercase;
-	color: #f0ebe0;
-}
-.brand .sub {
-	font-size: 9px;
-	letter-spacing: 0.09em;
-	text-transform: uppercase;
-	color: #9e998c;
-}
-.scope-wrap {
-	background: #0d1012;
-	border: 1px solid #383c42;
-	border-radius: 6px;
-	padding: 2px;
-	box-shadow: inset 0 1px 6px rgba(0,0,0,0.8);
-}
-.scope {
-	display: block;
-	width: 148px;
-	height: 36px;
-	border-radius: 4px;
-}
-.master-bar {
-	display: flex;
-	flex-wrap: wrap;
-	align-items: center;
-	gap: 12px;
-}
-.master-control {
-	display: flex;
-	flex-direction: column;
-	gap: 3px;
-	min-width: 76px;
-}
-.master-control span {
-	font-size: 9px;
-	font-weight: 700;
-	text-transform: uppercase;
-	letter-spacing: 0.08em;
-	color: #c2bdb0;
-	display: flex;
-	justify-content: space-between;
-}
-.master-control output {
-	font-family: ui-monospace, monospace;
-	color: #e6b830;
-}
-.strips {
-	display: grid;
-	grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
-	gap: 8px;
-	margin-top: 16px;
-}
-.strip {
-	background: linear-gradient(180deg, #222428, #191b1e);
-	border: 1px solid #35383f;
-	border-radius: 7px;
-	padding: 8px 7px;
-	display: flex;
-	flex-direction: column;
-	gap: 6px;
-	box-shadow: inset 0 1px 0 rgba(255,255,255,0.04);
-}
-.strip-title {
-	font-size: 9px;
-	font-weight: 800;
-	text-transform: uppercase;
-	letter-spacing: 0.06em;
-	color: #e6b830;
-	text-align: center;
-	border-bottom: 1px solid #31343a;
-	padding-bottom: 5px;
-	white-space: nowrap;
-	overflow: hidden;
-	text-overflow: ellipsis;
-}
-.pads {
-	display: flex;
-	gap: 4px;
-}
-.pad {
-	flex: 1;
-	position: relative;
-	display: flex;
-	flex-direction: column;
-	align-items: center;
-	justify-content: center;
-	gap: 3px;
-	padding: 6px 4px;
-	border: 1px solid #4c5059;
-	border-radius: 4px;
-	background: linear-gradient(180deg, #35383e, #24262b);
-	color: #f4f0e6;
-	font-size: 10px;
-	font-weight: 800;
-	letter-spacing: 0.04em;
-	cursor: pointer;
-	transition: transform 0.05s ease, border-color 0.1s ease, background 0.08s ease;
-}
-.pad:hover { border-color: #e37625; }
-.pad:focus-visible, .step:focus-visible, .seq-btn:focus-visible, .voice-tab:focus-visible, input:focus-visible, select:focus-visible {
-	outline: 2px solid #e37625;
-	outline-offset: 2px;
-}
-.pad:active, .pad.hit {
-	transform: translateY(1px);
-	border-color: #ff6242;
-	background: linear-gradient(180deg, #4b2822, #2b1a17);
-}
-.pad .led {
-	width: 7px;
-	height: 7px;
-	border-radius: 50%;
-	background: #461c17;
-	border: 1px solid #181010;
-	transition: background 0.06s ease, box-shadow 0.06s ease;
-}
-.pad.hit .led {
-	background: #ff3b22;
-	box-shadow: 0 0 9px #ff472b;
-}
-.param {
-	display: flex;
-	flex-direction: column;
-	gap: 2px;
-}
-.param-head {
-	display: flex;
-	justify-content: space-between;
-	font-size: 9px;
-	color: #b8b3a6;
-}
-.param-head output {
-	font-family: ui-monospace, monospace;
-	font-size: 9px;
-	color: #ece8dc;
-}
-input[type="range"] {
-	-webkit-appearance: none;
-	appearance: none;
-	width: 100%;
-	height: 15px;
-	background: transparent;
-	margin: 0;
-	cursor: pointer;
-}
-input[type="range"]::-webkit-slider-runnable-track {
-	height: 4px;
-	border-radius: 2px;
-	background: #0e0f11;
-	border: 1px solid #3a3d44;
-}
-input[type="range"]::-webkit-slider-thumb {
-	-webkit-appearance: none;
-	appearance: none;
-	width: 11px;
-	height: 15px;
-	border-radius: 2px;
-	background: linear-gradient(180deg, #ece7da 0 40%, #d94126 40% 60%, #cbc5b4 60%);
-	border: 1px solid #141517;
-	margin-top: -6px;
-	box-shadow: 0 1px 3px rgba(0,0,0,0.6);
-}
-input[type="range"]::-moz-range-track {
-	height: 4px;
-	border-radius: 2px;
-	background: #0e0f11;
-	border: 1px solid #3a3d44;
-}
-input[type="range"]::-moz-range-thumb {
-	width: 11px;
-	height: 15px;
-	border-radius: 2px;
-	background: linear-gradient(180deg, #ece7da 0 40%, #d94126 40% 60%, #cbc5b4 60%);
-	border: 1px solid #141517;
-}
-.sequencer {
-	margin-top: 15px;
-	padding-top: 13px;
-	border-top: 2px solid #33363d;
-}
-.seq-toolbar {
-	display: flex;
-	flex-wrap: wrap;
-	align-items: center;
-	gap: 8px;
-	margin-bottom: 10px;
-}
-.seq-btn {
-	padding: 6px 13px;
-	border-radius: 4px;
-	border: 1px solid #555963;
-	background: linear-gradient(180deg, #34383f, #26292f);
-	color: #f3efe4;
-	font-weight: 800;
-	font-size: 10px;
-	letter-spacing: 0.08em;
-	text-transform: uppercase;
-	cursor: pointer;
-}
-.seq-btn:hover { border-color: #e37625; }
-.seq-btn.playing {
-	background: linear-gradient(180deg, #e2492d, #b82f18);
-	border-color: #ff876b;
-	color: #fff;
-	box-shadow: 0 0 12px rgba(217, 65, 38, 0.45);
-}
-.seq-btn.subtle {
-	padding: 5px 9px;
-	font-size: 9px;
-	color: #cbc6b8;
-}
-.seq-select {
-	background: #141619;
-	color: #f0ebe0;
-	border: 1px solid #484c54;
-	border-radius: 4px;
-	padding: 5px 9px;
-	font-size: 10px;
-	font-weight: 600;
-}
-.seq-inline {
-	display: flex;
-	align-items: center;
-	gap: 6px;
-	font-size: 10px;
-	color: #c2bdb0;
-}
-.seq-inline input[type="range"] { width: 76px; }
-.seq-inline output {
-	font-family: ui-monospace, monospace;
-	min-width: 44px;
-	color: #ece8dc;
-}
-.voice-tabs {
-	display: flex;
-	flex-wrap: wrap;
-	gap: 4px;
-	margin-bottom: 9px;
-}
-.voice-tab {
-	padding: 4px 7px;
-	border-radius: 3px;
-	border: 1px solid #3c3f46;
-	background: #1d1f23;
-	color: #bdb8ab;
-	font-size: 9px;
-	font-weight: 800;
-	letter-spacing: 0.04em;
-	cursor: pointer;
-}
-.voice-tab:hover { border-color: #e37625; color: #fff; }
-.voice-tab.active {
-	background: #e37625;
-	border-color: #ff9c54;
-	color: #161618;
-}
-.voice-tab.has-steps {
-	border-bottom: 2px solid #e6b830;
-}
-.steps {
-	display: grid;
-	grid-template-columns: repeat(16, minmax(0, 1fr));
-	gap: 5px;
-}
-.step {
-	display: flex;
-	flex-direction: column;
-	align-items: center;
-	gap: 5px;
-	padding: 7px 2px 9px;
-	border-radius: 5px;
-	border: 1px solid rgba(0,0,0,0.5);
-	border-bottom: 3px solid rgba(0,0,0,0.55);
-	cursor: pointer;
-	font-size: 9px;
-	font-weight: 800;
-	color: #181818;
-	transition: filter 0.08s ease, transform 0.05s ease;
-}
-.step:active { transform: translateY(1px); }
-.step.bank-0 { background: #d94126; color: #fff; }
-.step.bank-1 { background: #e37625; color: #161616; }
-.step.bank-2 { background: #e6b830; color: #161616; }
-.step.bank-3 { background: #e8e3d5; color: #161616; }
-.step .led {
-	width: 9px;
-	height: 9px;
-	border-radius: 50%;
-	background: rgba(0,0,0,0.42);
-	border: 1px solid rgba(0,0,0,0.6);
-}
-.step[data-state="1"] .led {
-	background: #ff2c17;
-	box-shadow: 0 0 8px #ff3b22;
-}
-.step[data-state="2"] .led {
-	background: #fff4b8;
-	box-shadow: 0 0 10px #ffe154;
-}
-.step.current {
-	outline: 2px solid #ffffff;
-	outline-offset: 1px;
-	filter: brightness(1.18);
-}
-footer {
-	margin-top: 11px;
-	font-size: 9px;
-	color: #8f8b80;
-	display: flex;
-	justify-content: space-between;
-	flex-wrap: wrap;
-	gap: 6px;
-}
-@container (max-width: 600px) {
-	.steps { grid-template-columns: repeat(8, minmax(0, 1fr)); }
-	.scope-wrap { display: none; }
-}
-`
-
 /**
  * Standalone & HarmonEASY-embeddable <tr-808> Web Component.
  *
@@ -540,7 +157,7 @@ const BaseElement = (
 
 export class TR808Element extends BaseElement {
 	static get observedAttributes() {
-		return ["bpm", "preset", "hide-sequencer"]
+		return ["bpm", "preset", "kit", "hide-sequencer"]
 	}
 
 	private readonly root = this.attachShadow({ mode: "open" })
@@ -563,14 +180,20 @@ export class TR808Element extends BaseElement {
 	private nextStepTime = 0
 	private schedulerTimer?: ReturnType<typeof setInterval>
 
-	private readonly paramInputs = new Map<
-		TR808ParameterKey,
-		{ input: HTMLInputElement; output: HTMLOutputElement }
+	/** Sound settings in use while no engine is attached yet. */
+	private sound: TR808Settings = createDefaultTR808Settings()
+
+	private readonly knobs = new Map<TR808ParameterKey, Knob>()
+	private kitSelect?: HTMLSelectElement
+	private readonly patchSelects = new Map<TR808VoiceId, HTMLSelectElement>()
+	private readonly strips = new Map<TR808VoiceId, HTMLElement>()
+	private readonly rows = new Map<
+		TR808VoiceId,
+		{ row: HTMLElement; cells: HTMLButtonElement[] }
 	>()
 	private readonly padButtons = new Map<TR808VoiceId, HTMLButtonElement>()
 	private readonly padTimers = new Map<TR808VoiceId, ReturnType<typeof setTimeout>>()
 	private readonly stepButtons: HTMLButtonElement[] = []
-	private readonly voiceTabButtons = new Map<TR808VoiceId, HTMLButtonElement>()
 
 	constructor() {
 		super()
@@ -585,8 +208,20 @@ export class TR808Element extends BaseElement {
 		return this.engine?.output ?? null
 	}
 
-	get options(): TR808Settings | null {
-		return this.engine?.options ?? null
+	get options(): TR808Settings {
+		return this.engine?.options ?? { ...this.sound }
+	}
+
+	/** The kit matching the current knobs, or undefined once they have been edited. */
+	get currentKit(): TR808Kit | undefined {
+		return TR808_KIT_LIST.find((kit) => this.soundMatches(resolveTR808Kit(kit.id)))
+	}
+
+	private soundMatches(settings: Partial<TR808Settings>): boolean {
+		const now = this.options
+		return Object.entries(settings).every(
+			([key, value]) => Math.abs(now[key as TR808ParameterKey] - value) < 1e-6
+		)
 	}
 
 	get currentPreset(): TR808Preset {
@@ -622,10 +257,7 @@ export class TR808Element extends BaseElement {
 		const ctx = new AudioCtx()
 		this.ownContext = ctx
 		const engine = new TR808Engine(ctx, ctx.destination)
-		const preset = TR808_PRESETS[this.activePresetId]
-		if (preset?.settings) {
-			engine.configure({ ...createDefaultTR808Settings(), ...preset.settings })
-		}
+		engine.configure(this.sound)
 		this.engine = engine
 		this.ownsEngine = true
 		this.bindEngineListeners(engine)
@@ -635,7 +267,25 @@ export class TR808Element extends BaseElement {
 	}
 
 	configure(patch: Partial<TR808Settings>): void {
-		this.ensureEngine().configure(patch)
+		if (this.engine) {
+			this.engine.configure(patch)
+			return
+		}
+		// Creating an AudioContext before a user gesture would leave it suspended.
+		for (const [key, value] of Object.entries(patch) as [TR808ParameterKey, number][]) {
+			if (!(key in TR808_PARAMETERS) || !Number.isFinite(value)) continue
+			const { minValue, maxValue } = TR808_PARAMETERS[key]
+			this.sound[key] = Math.max(minValue, Math.min(maxValue, value))
+		}
+		this.syncAllControls()
+	}
+
+	/** Load a sound preset. The pattern, tempo and output volume are left alone. */
+	loadKit(kitId: string): void {
+		const kit = TR808_KITS[kitId]
+		if (!kit) return
+		this.configure(resolveTR808Kit(kitId))
+		this.dispatchEvent(new CustomEvent("tr808-kit", { detail: kit }))
 	}
 
 	async trigger(voice: TR808VoiceId, velocity = 0.85, at = 0): Promise<void> {
@@ -651,36 +301,31 @@ export class TR808Element extends BaseElement {
 	setStep(voice: TR808VoiceId, step: number, state: StepState): void {
 		if (step < 0 || step >= 16) return
 		this.pattern[voice][step] = state
-		if (voice === this.selectedVoice) {
-			this.renderSteps()
-		}
-		this.updateVoiceTabBadges()
+		this.renderSteps()
 	}
 
+	/** Load a groove. The sound it was written for is loaded too unless applySound is false. */
 	loadPreset(presetId: string, applySound = true): void {
 		const preset = TR808_PRESETS[presetId] ?? TR808_PRESET_LIST[0]
 		this.activePresetId = preset.id
 		this.applyPresetPattern(preset.id)
-		if (applySound && this.engine) {
-			this.engine.configure({ ...createDefaultTR808Settings(), ...preset.settings })
-		}
+		if (applySound) this.loadKit(preset.kit)
 		this.renderSteps()
-		this.updateVoiceTabBadges()
-		const select = this.root.querySelector<HTMLSelectElement>("#preset-select")
-		if (select) select.value = preset.id
-		const bpmInput = this.root.querySelector<HTMLInputElement>("#bpm")
-		const bpmOut = this.root.querySelector<HTMLOutputElement>("#bpm-val")
-		if (bpmInput && bpmOut) {
-			bpmInput.value = String(this.bpm)
-			bpmOut.value = `${this.bpm} BPM`
-		}
-		const swingInput = this.root.querySelector<HTMLInputElement>("#swing")
-		const swingOut = this.root.querySelector<HTMLOutputElement>("#swing-val")
-		if (swingInput && swingOut) {
-			swingInput.value = String(Math.round(this.swing * 100))
-			swingOut.value = `${Math.round(this.swing * 100)}%`
-		}
+		this.syncTransport()
 		this.dispatchEvent(new CustomEvent("tr808-preset", { detail: preset }))
+	}
+
+	private syncTransport(): void {
+		const set = (id: string, value: string, text?: string) => {
+			const input = this.root.querySelector<HTMLInputElement | HTMLSelectElement>(`#${id}`)
+			if (input) input.value = value
+			const output = this.root.querySelector<HTMLOutputElement>(`#${id}-val`)
+			if (output && text) output.value = text
+		}
+		const swing = Math.round(this.swing * 100)
+		set("preset-select", this.activePresetId)
+		set("bpm", String(this.bpm), String(this.bpm))
+		set("swing", String(swing), `${swing}%`)
 	}
 
 	async play(): Promise<void> {
@@ -713,9 +358,12 @@ export class TR808Element extends BaseElement {
 			const parsed = Number(newVal)
 			if (Number.isFinite(parsed) && parsed >= 40 && parsed <= 240) {
 				this.bpm = Math.round(parsed)
+				this.syncTransport()
 			}
 		} else if (name === "preset" && newVal && TR808_PRESETS[newVal]) {
 			this.loadPreset(newVal)
+		} else if (name === "kit" && newVal) {
+			this.loadKit(newVal)
 		} else if (name === "hide-sequencer") {
 			const seq = this.root.querySelector<HTMLElement>(".sequencer")
 			if (seq) {
@@ -733,8 +381,9 @@ export class TR808Element extends BaseElement {
 		if (this.engine) {
 			this.bindEngineListeners(this.engine)
 			this.attachAnalyser(this.engine)
-			this.syncAllControls()
 		}
+		this.syncAllControls()
+		this.syncTransport()
 		this.startScopeLoop()
 	}
 
@@ -749,6 +398,7 @@ export class TR808Element extends BaseElement {
 		}
 		this.padTimers.clear()
 		if (this.ownsEngine) {
+			this.sound = this.options
 			this.engine?.destroy()
 			void this.ownContext?.close()
 			this.engine = undefined
@@ -810,7 +460,7 @@ export class TR808Element extends BaseElement {
 		this.detachAnalyser()
 		if (typeof engine.context.createAnalyser !== "function") return
 		const analyser = engine.context.createAnalyser()
-		analyser.fftSize = 512
+		analyser.fftSize = 2048
 		engine.output.connect(analyser)
 		this.analyser = analyser
 		this.scopeData = new Float32Array(new ArrayBuffer(analyser.fftSize * 4))
@@ -830,15 +480,14 @@ export class TR808Element extends BaseElement {
 
 	private startScopeLoop(): void {
 		if (this.scopeRaf !== undefined || typeof requestAnimationFrame !== "function") return
+		const canvas = this.root.querySelector<HTMLCanvasElement>(".scope")
+		const ctx = canvas?.getContext("2d")
+		if (!canvas || !ctx) return
 		const draw = () => {
 			this.scopeRaf = requestAnimationFrame(draw)
-			const canvas = this.root.querySelector<HTMLCanvasElement>(".scope")
-			if (!canvas) return
-			const ctx = canvas.getContext("2d")
-			if (!ctx) return
 			const w = canvas.width
 			const h = canvas.height
-			ctx.fillStyle = "#0b0e10"
+			ctx.fillStyle = "#11110f"
 			ctx.fillRect(0, 0, w, h)
 			// Center reference line
 			ctx.strokeStyle = "rgba(230, 184, 48, 0.18)"
@@ -929,189 +578,174 @@ export class TR808Element extends BaseElement {
 	}
 
 	private syncAllControls(): void {
-		const current = this.engine?.options
-		for (const [key, { input, output }] of this.paramInputs) {
-			const val = current ? current[key] : TR808_PARAMETERS[key].defaultValue
-			input.value = String(val)
-			output.value = this.formatValue(key, val)
+		const current = this.options
+		for (const [key, knob] of this.knobs) knob.set(current[key])
+		if (this.kitSelect) this.kitSelect.value = this.currentKit?.id ?? ""
+		for (const [voice, select] of this.patchSelects) {
+			const index = TR808_VOICE_PRESETS[voice]!.findIndex((p) => this.soundMatches(p.settings))
+			select.value = index < 0 ? "" : String(index)
 		}
+	}
+
+	private createKnob(key: TR808ParameterKey, label: string): HTMLElement {
+		const def = TR808_PARAMETERS[key]
+		const knob = new Knob({
+			label,
+			ariaLabel: def.label,
+			min: def.minValue,
+			max: def.maxValue,
+			step: def.step,
+			defaultValue: def.defaultValue,
+			accent: key.endsWith("Level") || key === "volume",
+			format: (value) => this.formatValue(key, value),
+			onInput: (value) => this.configure({ [key]: value })
+		})
+		this.knobs.set(key, knob)
+		return knob.element
 	}
 
 	private render(): void {
 		const style = document.createElement("style")
 		style.textContent = STYLES
-
 		const chassis = document.createElement("div")
 		chassis.className = "chassis"
-		chassis.tabIndex = 0
+		chassis.tabIndex = -1
 		chassis.setAttribute("role", "region")
-		chassis.setAttribute("aria-label", "Roland TR-808 Rhythm Composer")
-
-		const header = document.createElement("header")
-		header.innerHTML = `
-			<div class="brand">
-				<div class="brand-text">
-					<div class="brand-title">
-						<h2>TR-808</h2>
-						<span class="badge">Rhythm Composer</span>
-					</div>
-					<span class="sub">Computer Controlled · Physically-Informed Circuit DSP</span>
-				</div>
-				<div class="scope-wrap" aria-hidden="true">
-					<canvas class="scope" width="296" height="72"></canvas>
-				</div>
-			</div>
-			<div class="master-bar"></div>
-		`
-		const masterBar = header.querySelector(".master-bar")!
-		const masterKeys: readonly { key: TR808ParameterKey; label: string }[] = [
-			{ key: "volume", label: "Master" },
-			{ key: "accent", label: "Accent" },
-			{ key: "masterDrive", label: "Drive" },
-			{ key: "stereoSpread", label: "Width" }
-		]
-		for (const { key, label } of masterKeys) {
-			const def = TR808_PARAMETERS[key]
-			const wrap = document.createElement("label")
-			wrap.className = "master-control"
-			const head = document.createElement("span")
-			const out = document.createElement("output")
-			out.value = this.formatValue(key, def.defaultValue)
-			head.append(label, out)
-			const input = document.createElement("input")
-			input.type = "range"
-			input.min = String(def.minValue)
-			input.max = String(def.maxValue)
-			input.step = String(def.step)
-			input.value = String(def.defaultValue)
-			input.dataset.param = key
-			input.setAttribute("aria-label", def.label)
-			wrap.append(head, input)
-			masterBar.append(wrap)
-			this.paramInputs.set(key, { input, output: out })
-		}
-
-		const strips = document.createElement("div")
-		strips.className = "strips"
-		for (const stripDef of CHANNEL_STRIPS) {
-			const strip = document.createElement("div")
-			strip.className = "strip"
-
-			const title = document.createElement("div")
-			title.className = "strip-title"
-			title.textContent = stripDef.title
-			strip.append(title)
-
-			const pads = document.createElement("div")
-			pads.className = "pads"
-			for (const voiceId of stripDef.voices) {
-				const info = TR808_VOICES.find((v) => v.id === voiceId)!
-				const pad = document.createElement("button")
-				pad.type = "button"
-				pad.className = "pad"
-				pad.dataset.voice = voiceId
-				pad.title = `${info.name} (MIDI ${info.midiNote} · Shift+Click = Accent)`
-				pad.setAttribute("aria-label", `Trigger ${info.name}`)
-				pad.innerHTML = `<span class="led"></span><span>${info.shortName}</span>`
-				pads.append(pad)
-				this.padButtons.set(voiceId, pad)
-			}
-			strip.append(pads)
-
-			for (const { key, label } of stripDef.params) {
-				const def = TR808_PARAMETERS[key]
-				const row = document.createElement("label")
-				row.className = "param"
-				const head = document.createElement("div")
-				head.className = "param-head"
-				const nameEl = document.createElement("span")
-				nameEl.textContent = label
-				const out = document.createElement("output")
-				out.value = this.formatValue(key, def.defaultValue)
-				head.append(nameEl, out)
-				const input = document.createElement("input")
-				input.type = "range"
-				input.min = String(def.minValue)
-				input.max = String(def.maxValue)
-				input.step = String(def.step)
-				input.value = String(def.defaultValue)
-				input.dataset.param = key
-				input.setAttribute("aria-label", def.label)
-				row.append(head, input)
-				strip.append(row)
-				this.paramInputs.set(key, { input, output: out })
-			}
-
-			strips.append(strip)
-		}
-
-		const sequencer = document.createElement("section")
-		sequencer.className = "sequencer"
-		sequencer.setAttribute("aria-label", "16-Step Pattern Sequencer")
-		sequencer.hidden = this.hasAttribute("hide-sequencer")
-
-		const presetOptions = TR808_PRESET_LIST.map(
-			(p) => `<option value="${p.id}">${p.name} (${p.genre} · ${p.bpm} BPM)</option>`
+		chassis.setAttribute("aria-label", "TR-808 Rhythm Composer")
+		const kits = TR808_KIT_LIST.map(
+			(kit) => `<option value="${kit.id}" title="${kit.description}">${kit.name}</option>`
 		).join("")
-
-		sequencer.innerHTML = `
-			<div class="seq-toolbar">
-				<button type="button" class="seq-btn" id="play-toggle">Start</button>
-				<select class="seq-select" id="preset-select" aria-label="Classic TR-808 preset">${presetOptions}</select>
-				<label class="seq-inline">
-					Tempo
-					<input type="range" id="bpm" min="60" max="200" step="1" value="${this.bpm}">
-					<output id="bpm-val">${this.bpm} BPM</output>
-				</label>
-				<label class="seq-inline">
-					Swing
-					<input type="range" id="swing" min="0" max="45" step="1" value="${Math.round(this.swing * 100)}">
-					<output id="swing-val">${Math.round(this.swing * 100)}%</output>
-				</label>
-				<button type="button" class="seq-btn subtle" id="clear-track" title="Clear current voice track">Clear Track</button>
-			</div>
-			<div class="voice-tabs" role="tablist" aria-label="Sequencer voice track"></div>
-			<div class="steps" role="group" aria-label="16 rhythm steps"></div>
+		const grooves = TR808_PRESET_LIST.map(
+			(preset) => `<option value="${preset.id}">${preset.name}</option>`
+		).join("")
+		chassis.innerHTML = `
+			<header>
+				<div class="brand"><strong>TR-808</strong><span>Rhythm Composer</span></div>
+				<div class="field">
+					<span id="kit-label">Sound</span>
+					<div class="picker">
+						<button type="button" data-kit-step="-1" aria-label="Previous sound">&#9664;</button>
+						<select id="kit-select" aria-labelledby="kit-label">
+							<option value="" disabled hidden>Custom</option>${kits}
+						</select>
+						<button type="button" data-kit-step="1" aria-label="Next sound">&#9654;</button>
+					</div>
+				</div>
+				<canvas class="scope" width="300" height="88" aria-hidden="true"></canvas>
+				<div class="masters"></div>
+			</header>
+			<div class="strips"></div>
+			<section class="sequencer" aria-label="Step sequencer">
+				<div class="transport">
+					<button type="button" class="run" id="play-toggle">Start</button>
+					<label class="field"><span>Groove</span><select id="preset-select">${grooves}</select></label>
+					<label class="check"><input type="checkbox" id="link-kit" checked> Groove sets sound</label>
+					<label class="field"><span>Tempo</span><span class="range">
+						<input type="range" id="bpm" min="60" max="200" step="1"><output id="bpm-val"></output>
+					</span></label>
+					<label class="field"><span>Swing</span><span class="range">
+						<input type="range" id="swing" min="0" max="45" step="1"><output id="swing-val"></output>
+					</span></label>
+					<span class="spacer"></span>
+					<button type="button" class="flat" id="clear-track">Clear track</button>
+					<button type="button" class="flat" id="show-all" aria-controls="overview" aria-expanded="false">All tracks</button>
+				</div>
+				<p class="editing">Editing <b id="editing"></b></p>
+				<div class="steps" role="group" aria-label="16 steps"></div>
+				<div class="overview" id="overview" hidden></div>
+			</section>
+			<footer>Steps cycle off, hit, accent. Keys 1–8 and Q–I play the pads, Shift accents, Space starts and stops.</footer>
 		`
 
-		const voiceTabs = sequencer.querySelector(".voice-tabs")!
-		for (const voice of TR808_VOICES) {
-			const tab = document.createElement("button")
-			tab.type = "button"
-			tab.className = "voice-tab" + (voice.id === this.selectedVoice ? " active" : "")
-			tab.dataset.track = voice.id
-			tab.textContent = voice.shortName
-			tab.title = `${voice.name} (MIDI ${voice.midiNote})`
-			voiceTabs.append(tab)
-			this.voiceTabButtons.set(voice.id, tab)
+		const masters = chassis.querySelector(".masters")!
+		for (const [key, label] of [
+			["volume", "Volume"],
+			["accent", "Accent"],
+			["masterDrive", "Drive"],
+			["stereoSpread", "Width"]
+		] as const) {
+			masters.append(this.createKnob(key, label))
 		}
 
-		const stepsEl = sequencer.querySelector(".steps")!
+		const strips = chassis.querySelector(".strips")!
+		for (const def of CHANNEL_STRIPS) strips.append(this.createStrip(def))
+
+		const steps = chassis.querySelector(".steps")!
 		this.stepButtons.length = 0
 		for (let i = 0; i < 16; i++) {
-			const bank = Math.floor(i / 4)
 			const btn = document.createElement("button")
 			btn.type = "button"
-			btn.className = `step bank-${bank}`
-			btn.dataset.step = String(i)
-			btn.dataset.state = "0"
-			btn.setAttribute("aria-label", `Step ${i + 1}`)
+			btn.className = `step bank-${i >> 2}`
 			btn.innerHTML = `<span class="led"></span><span>${i + 1}</span>`
-			stepsEl.append(btn)
+			steps.append(btn)
 			this.stepButtons.push(btn)
 		}
 
-		const footer = document.createElement("footer")
-		footer.innerHTML = `
-			<span>Bridged-T Resonators · 6-Osc Schmitt Bank · Swing-Type VCAs · Q23 Hi-Hat Choke</span>
-			<span>Click step: Off → Hit → Accent · Keys 1–8 / Q–I trigger · Space Play/Stop</span>
-		`
+		const overview = chassis.querySelector(".overview")!
+		for (const voice of TR808_VOICES) {
+			const row = document.createElement("div")
+			row.className = "row"
+			row.innerHTML = `<button type="button"><span class="long">${voice.name}</span><span class="short">${voice.shortName}</span></button><div class="cells"></div>`
+			const cells = Array.from({ length: 16 }, (_, i) => {
+				const cell = document.createElement("button")
+				cell.type = "button"
+				cell.className = `cell bank-${i >> 2}`
+				return cell
+			})
+			row.querySelector(".cells")!.append(...cells)
+			overview.append(row)
+			this.rows.set(voice.id, { row, cells })
+		}
 
-		chassis.append(header, strips, sequencer, footer)
 		this.root.append(style, chassis)
+		this.kitSelect = this.root.querySelector<HTMLSelectElement>("#kit-select")!
+		this.root.querySelector<HTMLElement>(".sequencer")!.hidden = this.hasAttribute("hide-sequencer")
+		this.selectSequencerVoice(this.selectedVoice)
+	}
 
-		this.renderSteps()
-		this.updateVoiceTabBadges()
+	private createStrip(def: ChannelStripDef): HTMLElement {
+		const strip = document.createElement("div")
+		strip.className = "strip"
+		const title = document.createElement("h3")
+		title.textContent = def.title
+		strip.append(title)
+
+		const owner = def.voices[0]
+		const patches = TR808_VOICE_PRESETS[owner]
+		if (patches) {
+			const select = document.createElement("select")
+			select.className = "patch"
+			select.title = `${def.title} sound presets`
+			select.setAttribute("aria-label", `${def.title} sound`)
+			select.innerHTML =
+				'<option value="" disabled hidden>Custom</option>' +
+				patches.map((patch, i) => `<option value="${i}">${patch.name}</option>`).join("")
+			strip.append(select)
+			this.patchSelects.set(owner, select)
+		} else {
+			const gap = document.createElement("div")
+			gap.className = "patch-gap"
+			strip.append(gap)
+		}
+
+		for (const { key, label } of def.params) strip.append(this.createKnob(key, label))
+
+		const pads = document.createElement("div")
+		pads.className = "pads"
+		for (const voiceId of def.voices) {
+			const info = TR808_VOICES.find((v) => v.id === voiceId)!
+			const pad = document.createElement("button")
+			pad.type = "button"
+			pad.className = "pad"
+			pad.title = `${info.name}, MIDI note ${info.midiNote}. Shift-click for accent.`
+			pad.setAttribute("aria-label", `Play ${info.name}`)
+			pad.innerHTML = `<span class="led"></span><span>${info.shortName}</span>`
+			pads.append(pad)
+			this.padButtons.set(voiceId, pad)
+			this.strips.set(voiceId, strip)
+		}
+		strip.append(pads)
+		return strip
 	}
 
 	private bindDomEvents(signal: AbortSignal): void {
@@ -1119,9 +753,10 @@ export class TR808Element extends BaseElement {
 		chassis?.addEventListener(
 			"keydown",
 			(event) => {
+				if (event.metaKey || event.ctrlKey || event.altKey) return
 				if (
-					event.target instanceof HTMLInputElement ||
-					event.target instanceof HTMLSelectElement
+					event.target instanceof HTMLSelectElement ||
+					(event.target instanceof HTMLInputElement && event.target.type !== "checkbox")
 				) {
 					return
 				}
@@ -1152,19 +787,60 @@ export class TR808Element extends BaseElement {
 				},
 				{ signal }
 			)
-		}
-
-		for (const [key, { input, output }] of this.paramInputs) {
-			input.addEventListener(
-				"input",
-				() => {
-					const val = Number(input.value)
-					output.value = this.formatValue(key, val)
-					this.configure({ [key]: val })
+			// Keyboard activation has no pointer event; detail is 0 only for those clicks.
+			pad.addEventListener(
+				"click",
+				(event) => {
+					if (event.detail !== 0) return
+					void this.trigger(voiceId, event.shiftKey ? 1 : 0.85)
+					this.selectSequencerVoice(voiceId)
 				},
 				{ signal }
 			)
 		}
+
+		for (const knob of this.knobs.values()) knob.bind(signal)
+
+		this.kitSelect?.addEventListener("change", () => this.loadKit(this.kitSelect!.value), {
+			signal
+		})
+		for (const button of this.root.querySelectorAll<HTMLElement>("[data-kit-step]")) {
+			button.addEventListener(
+				"click",
+				() => {
+					const count = TR808_KIT_LIST.length
+					const step = Number(button.dataset.kitStep)
+					const at = TR808_KIT_LIST.findIndex((kit) => kit === this.currentKit)
+					// From an edited sound, "next" starts at the first kit and "previous" at the last.
+					const next = at < 0 ? (step > 0 ? 0 : count - 1) : (at + step + count) % count
+					this.loadKit(TR808_KIT_LIST[next].id)
+				},
+				{ signal }
+			)
+		}
+
+		for (const [voice, select] of this.patchSelects) {
+			select.addEventListener(
+				"change",
+				() => {
+					this.configure(TR808_VOICE_PRESETS[voice]![Number(select.value)].settings)
+					this.selectSequencerVoice(voice)
+					if (!this.isPlaying) void this.trigger(voice, 0.85)
+				},
+				{ signal }
+			)
+		}
+
+		const showAll = this.root.querySelector<HTMLButtonElement>("#show-all")
+		showAll?.addEventListener(
+			"click",
+			() => {
+				const overview = this.root.querySelector<HTMLElement>("#overview")!
+				overview.hidden = !overview.hidden
+				showAll.setAttribute("aria-expanded", String(!overview.hidden))
+			},
+			{ signal }
+		)
 
 		const playBtn = this.root.querySelector<HTMLButtonElement>("#play-toggle")
 		playBtn?.addEventListener(
@@ -1180,7 +856,8 @@ export class TR808Element extends BaseElement {
 		presetSelect?.addEventListener(
 			"change",
 			() => {
-				this.loadPreset(presetSelect.value, true)
+				const link = this.root.querySelector<HTMLInputElement>("#link-kit")
+				this.loadPreset(presetSelect.value, link?.checked ?? true)
 			},
 			{ signal }
 		)
@@ -1191,7 +868,6 @@ export class TR808Element extends BaseElement {
 			() => {
 				this.pattern[this.selectedVoice] = Array.from({ length: 16 }, () => 0 as StepState)
 				this.renderSteps()
-				this.updateVoiceTabBadges()
 			},
 			{ signal }
 		)
@@ -1202,7 +878,7 @@ export class TR808Element extends BaseElement {
 			"input",
 			() => {
 				this.bpm = Number(bpmInput.value)
-				if (bpmOut) bpmOut.value = `${this.bpm} BPM`
+				if (bpmOut) bpmOut.value = String(this.bpm)
 			},
 			{ signal }
 		)
@@ -1218,72 +894,71 @@ export class TR808Element extends BaseElement {
 			{ signal }
 		)
 
-		for (const [voiceId, tab] of this.voiceTabButtons) {
-			tab.addEventListener(
+		for (const [voiceId, { row, cells }] of this.rows) {
+			row.querySelector("button")!.addEventListener(
 				"click",
 				() => {
 					this.selectSequencerVoice(voiceId)
+					if (!this.isPlaying) void this.trigger(voiceId, 0.85)
 				},
 				{ signal }
 			)
+			cells.forEach((cell, i) => {
+				cell.addEventListener(
+					"click",
+					() => {
+						this.selectSequencerVoice(voiceId)
+						this.cycleStep(voiceId, i)
+					},
+					{ signal }
+				)
+			})
 		}
 
-		for (const btn of this.stepButtons) {
-			btn.addEventListener(
-				"click",
-				() => {
-					const idx = Number(btn.dataset.step)
-					const prev = this.pattern[this.selectedVoice][idx]
-					const next = ((prev + 1) % 3) as StepState
-					this.setStep(this.selectedVoice, idx, next)
-					if (next > 0 && !this.isPlaying) {
-						void this.trigger(this.selectedVoice, next === 2 ? 1.0 : 0.75)
-					}
-				},
-				{ signal }
-			)
-		}
+		this.stepButtons.forEach((btn, i) => {
+			btn.addEventListener("click", () => this.cycleStep(this.selectedVoice, i), { signal })
+		})
+	}
+
+	private cycleStep(voice: TR808VoiceId, step: number): void {
+		const next = ((this.pattern[voice][step] + 1) % 3) as StepState
+		this.setStep(voice, step, next)
+		if (next > 0 && !this.isPlaying) void this.trigger(voice, next === 2 ? 1 : 0.72)
 	}
 
 	private selectSequencerVoice(voiceId: TR808VoiceId): void {
 		this.selectedVoice = voiceId
-		for (const [id, tab] of this.voiceTabButtons) {
-			tab.classList.toggle("active", id === voiceId)
-		}
+		for (const strip of this.strips.values()) strip.classList.remove("selected")
+		this.strips.get(voiceId)?.classList.add("selected")
+		for (const [id, { row }] of this.rows) row.classList.toggle("selected", id === voiceId)
+		const editing = this.root.querySelector("#editing")
+		if (editing) editing.textContent = TR808_VOICES.find((v) => v.id === voiceId)!.name
 		this.renderSteps()
 	}
 
 	private renderSteps(): void {
-		const row = this.pattern[this.selectedVoice]
-		for (let i = 0; i < 16; i++) {
-			const btn = this.stepButtons[i]
-			if (!btn) continue
-			const state = row[i] ?? 0
-			btn.dataset.state = String(state)
-			btn.setAttribute(
-				"aria-label",
-				`${this.selectedVoice.toUpperCase()} step ${i + 1}: ${state === 2 ? "accent" : state === 1 ? "on" : "off"}`
-			)
+		const names = ["off", "on", "accent"]
+		const show = (el: HTMLElement | undefined, voice: TR808VoiceId, i: number) => {
+			if (!el) return
+			const state = this.pattern[voice][i] ?? 0
+			el.dataset.state = String(state)
+			el.setAttribute("aria-label", `${voice.toUpperCase()} step ${i + 1}: ${names[state]}`)
 		}
-	}
-
-	private updateVoiceTabBadges(): void {
-		for (const [id, tab] of this.voiceTabButtons) {
-			const hasAny = this.pattern[id].some((s) => s > 0)
-			tab.classList.toggle("has-steps", hasAny)
+		for (let i = 0; i < 16; i++) {
+			show(this.stepButtons[i], this.selectedVoice, i)
+			for (const [voice, { cells }] of this.rows) show(cells[i], voice, i)
 		}
 	}
 
 	private highlightStep(step: number): void {
-		for (let i = 0; i < this.stepButtons.length; i++) {
-			this.stepButtons[i].classList.toggle("current", i === step)
+		this.stepButtons.forEach((btn, i) => btn.classList.toggle("current", i === step))
+		for (const { cells } of this.rows.values()) {
+			cells.forEach((cell, i) => cell.classList.toggle("current", i === step))
 		}
 	}
 
 	private clearCurrentStepHighlight(): void {
-		for (const btn of this.stepButtons) {
-			btn.classList.remove("current")
-		}
+		this.highlightStep(-1)
 	}
 
 	private updatePlayButton(): void {

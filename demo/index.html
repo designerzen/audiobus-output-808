@@ -5,7 +5,9 @@
 		<meta name="viewport" content="width=device-width, initial-scale=1.0" />
 		<meta name="color-scheme" content="dark" />
 		<title>Roland TR-808 DSP — Audiobus Output &amp; Web Component</title>
-		<link rel="icon" href="data:," />
+		<link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+		<link rel="icon" sizes="any" href="./favicon.ico" />
+		<link rel="apple-touch-icon" href="./apple-touch-icon.png" />
 		<link rel="stylesheet" href="./style.css" />
 	</head>
 	<body>
@@ -29,7 +31,10 @@
 			<main>
 				<tr-808 id="machine" preset="planet-rock"></tr-808>
 
-				<h2 class="section-title">Classic 808 Presets</h2>
+				<h2 class="section-title">Sound presets</h2>
+				<div class="preset-grid" id="kit-grid"></div>
+
+				<h2 class="section-title">Grooves</h2>
 				<div class="preset-grid" id="preset-grid" role="list"></div>
 
 				<h2 class="section-title">Architecture &amp; Standalone Usage</h2>
@@ -43,25 +48,24 @@
 &lt;tr-808 preset="planet-rock" bpm="127"&gt;&lt;/tr-808&gt;</code></pre>
 					</article>
 					<article class="card">
-						<h3>Schematic &amp; Academic DSP Highlights</h3>
+						<h3>How it works</h3>
 						<ul>
 							<li>
-								<strong>Bridged-T Resonators (DAFx-14):</strong> ZDF TPT-SVF with
-								pulse shaper <code>H_ps(s)</code>, diode clamping, and Q43 6 ms
-								attack pitch-sigh into 56 Hz.
+								<strong>Calibrated to a real machine:</strong> every voice is fitted to
+								recordings of TR-808 no. 103852 at up to five positions of each knob.
+								No samples are played.
 							</li>
 							<li>
-								<strong>6-Oscillator Schmitt Bank (ICMC-14):</strong> Free-running
-								PolyBLEP square waves at 800, 540, 522.7, 369.6, 304.4, and 205.3 Hz.
+								<strong>Kick:</strong> bridged-T at 133 Hz for 5 ms, then a 49.7 Hz body
+								bent by Q43's leakage. Tone changes only the click.
 							</li>
 							<li>
-								<strong>Swing-Type VCAs &amp; Q23 Choke:</strong> Asymmetric
-								dynamic-rail compression and instant hardware Open→Closed Hi-Hat
-								choke.
+								<strong>Snare:</strong> 172 and 340 Hz shells, with 2&ndash;6 kHz wires
+								through a transistor VCA law.
 							</li>
 							<li>
-								<strong>Common Trigger Bus:</strong> 1 ms pulse scaling +4 V to +14 V
-								via velocity and global Accent (VR3).
+								<strong>Metal:</strong> six square oscillators at the measured 345, 486,
+								558, 631, 824 and 852 Hz.
 							</li>
 						</ul>
 					</article>

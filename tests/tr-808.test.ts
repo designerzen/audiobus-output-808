@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest"
 import {
 	createDefaultTR808Settings,
+	resolveTR808Kit,
+	TR808_KIT_LIST,
+	TR808_VOICE_PRESETS,
 	registerTR808Processor,
 	TR808_MIDI_NOTE_MAP,
 	TR808_PARAMETERS,
@@ -103,21 +106,6 @@ function rms(buf: Float32Array, start = 0, end = buf.length): number {
 	return Math.sqrt(sum / n)
 }
 
-function estimateFreqZeroCrossings(
-	buf: Float32Array,
-	fs: number,
-	start: number,
-	end: number
-): number {
-	let crossings = 0
-	for (let i = start + 1; i < end; i++) {
-		if ((buf[i - 1] <= 0 && buf[i] > 0) || (buf[i - 1] >= 0 && buf[i] < 0)) {
-			crossings++
-		}
-	}
-	return crossings / (2 * ((end - start) / fs))
-}
-
 describe("Roland TR-808 DSP Processor", () => {
 	it("synthesizes all 16 voices cleanly with finite, non-silent output", () => {
 		const fs = 48000
@@ -134,38 +122,115 @@ describe("Roland TR-808 DSP Processor", () => {
 		}
 	})
 
-	it("models Bass Drum ~56 Hz bridged-T fundamental, Q43 attack pitch-sigh, and VR6 decay", () => {
-		const fs = 48000
+	// Expected values below were measured on recordings of a real TR-808: see docs/CALIBRATION.md.
+	const clean = { volume: 0.5, bdLevel: 1, sdLevel: 1 }
+	const hit = (voice: TR808VoiceId, sec: number, settings: Partial<TR808Settings>, fs = 48000) => {
 		const proc = createTestProcessor(fs)
-		proc.port.onmessage?.({ data: { type: "trigger", voice: "bd", velocity: 0.95 } })
-		const { left } = renderAudio(proc, Math.round(fs * 0.4), {
-			bdDecay: 0.75,
-			bdTone: 0.5,
-			bdTuning: 0,
-			stereoSpread: 0
-		})
+		proc.port.onmessage?.({ data: { type: "trigger", voice, velocity: 1 } })
+		return renderAudio(proc, Math.round(fs * sec), { ...clean, ...settings }).left
+	}
+	/** Magnitude of one frequency (Hann-windowed DFT bin). */
+	const level = (x: Float32Array, hz: number, fs: number, from: number, to: number) => {
+		let re = 0
+		let im = 0
+		const [a, b] = [Math.round(from * fs), Math.round(to * fs)]
+		for (let i = a; i < b; i++) {
+			const w = x[i] * (0.5 - 0.5 * Math.cos((2 * Math.PI * (i - a)) / (b - a)))
+			re += w * Math.cos((2 * Math.PI * hz * i) / fs)
+			im += w * Math.sin((2 * Math.PI * hz * i) / fs)
+		}
+		return Math.hypot(re, im) / (b - a)
+	}
+	/** Amplitude time constant between two windows of the tail. */
+	const decayTime = (x: Float32Array, fs: number, t1: number, t2: number, width: number) => {
+		const at = (t: number) => rms(x, Math.round(t * fs), Math.round((t + width) * fs))
+		return (t2 - t1) / Math.log(at(t1) / at(t2))
+	}
 
-		const attackHz = estimateFreqZeroCrossings(left, fs, 0, Math.round(fs * 0.015))
-		const tailHz = estimateFreqZeroCrossings(
-			left,
-			fs,
-			Math.round(fs * 0.06),
-			Math.round(fs * 0.26)
-		)
-		expect(tailHz).toBeGreaterThan(48)
-		expect(tailHz).toBeLessThan(65)
-		expect(attackHz).toBeGreaterThan(tailHz * 1.25)
+	it.each([44100, 48000, 96000])("kick matches the measured pitch sweep at %i Hz", (fs) => {
+		const x = hit("bd", 0.7, { bdDecay: 0.75 }, fs)
+		const crossings: number[] = []
+		for (let i = 1; i < x.length; i++) if (x[i - 1] <= 0 && x[i] > 0) crossings.push(i / fs)
+		const cycle = crossings.slice(1).map((t, i) => 1 / (t - crossings[i]))
+		const real = [63.1, 57.3, 54.7, 53.1, 52, 51.2, 50.6, 50.2]
+		const start = cycle.findIndex((hz) => hz < 80)
+		real.forEach((hz, i) => expect(Math.abs(cycle[start + i] - hz)).toBeLessThan(1.5))
+	})
 
-		const shortProc = createTestProcessor(fs)
-		shortProc.port.onmessage?.({ data: { type: "trigger", voice: "bd", velocity: 0.95 } })
-		const shortBuf = renderAudio(shortProc, Math.round(fs * 0.4), {
-			bdDecay: 0.1,
-			stereoSpread: 0
-		})
+	it("kick decay follows the measured knob positions", () => {
+		for (const [bdDecay, sec] of [[0.25, 0.049], [0.75, 0.29], [1, 0.52]] as const) {
+			const x = hit("bd", 0.6, { bdDecay })
+			const measured = decayTime(x, 48000, 0.12, bdDecay < 0.5 ? 0.2 : 0.42, 0.0403)
+			expect(measured / sec).toBeGreaterThan(0.85)
+			expect(measured / sec).toBeLessThan(1.15)
+		}
+	})
 
-		expect(rms(left, Math.round(fs * 0.2), Math.round(fs * 0.35))).toBeGreaterThan(
-			rms(shortBuf.left, Math.round(fs * 0.2), Math.round(fs * 0.35)) * 2.5
-		)
+	it("kick body is a clean sine, and Tone leaves it alone", () => {
+		const x = hit("bd", 0.8, { bdDecay: 1, bdTone: 1 })
+		const fundamental = level(x, 49.7, 48000, 0.4, 0.8)
+		expect(level(x, 149.1, 48000, 0.4, 0.8) / fundamental).toBeLessThan(0.01)
+		const dark = hit("bd", 0.8, { bdDecay: 1, bdTone: 0 })
+		const ratio = rms(x, 9600, 28800) / rms(dark, 9600, 28800)
+		expect(ratio).toBeGreaterThan(0.9)
+		expect(ratio).toBeLessThan(1.2)
+	})
+
+	it("snare shells ring at 172 and 340 Hz and Tone balances them", () => {
+		const balance = (sdTone: number) => {
+			const x = hit("sd", 0.2, { sdTone, sdSnappy: 0 })
+			return level(x, 340, 48000, 0.003, 0.05) / level(x, 172.1, 48000, 0.003, 0.05)
+		}
+		expect(balance(0)).toBeLessThan(0.2)
+		expect(balance(1)).toBeGreaterThan(1)
+		const x = hit("sd", 0.2, { sdTone: 0, sdSnappy: 0 })
+		expect(decayTime(x, 48000, 0.04, 0.1, 0.0232)).toBeCloseTo(0.0285, 2)
+	})
+
+	it("snare wires sit between 2 and 6 kHz and outlast the attack", () => {
+		const wires = hit("sd", 0.2, { sdSnappy: 1 })
+		const shell = hit("sd", 0.2, { sdSnappy: 0 })
+		const noise = wires.map((v, i) => v - shell[i])
+		const band = (lo: number, hi: number) => {
+			let sum = 0
+			for (let hz = lo; hz < hi; hz += 50) sum += level(noise, hz, 48000, 0, 0.1) ** 2
+			return sum
+		}
+		const total = band(100, 16000)
+		expect(band(2000, 6500) / total).toBeGreaterThan(0.5)
+		expect(band(100, 1000) / total).toBeLessThan(0.03)
+		expect(rms(noise, 2400, 3360)).toBeGreaterThan(rms(noise, 480, 960) * 0.15)
+	})
+
+	it("accepts absolute frame times on the worklet clock", () => {
+		const g = globalThis as unknown as Record<string, unknown>
+		g.currentFrame = 1000
+		try {
+			const proc = createTestProcessor()
+			proc.port.onmessage?.({ data: { type: "trigger", voice: "bd", velocity: 1, atFrame: 1300 } })
+			const { left } = renderAudio(proc, 1024)
+			expect(peakAbs(left, 0, 300)).toBe(0)
+			expect(peakAbs(left, 300, 400)).toBeGreaterThan(0.05)
+		} finally {
+			delete g.currentFrame
+		}
+	})
+
+	it("keeps sound presets inside the parameter ranges and links every groove to one", () => {
+		const sounds = [
+			...TR808_KIT_LIST.map((kit) => resolveTR808Kit(kit.id)),
+			...Object.values(TR808_VOICE_PRESETS).flatMap((list) => list!.map((p) => p.settings))
+		]
+		for (const sound of sounds) {
+			for (const [key, value] of Object.entries(sound)) {
+				const def = TR808_PARAMETERS[key as TR808ParameterKey]
+				expect(value).toBeGreaterThanOrEqual(def.minValue)
+				expect(value).toBeLessThanOrEqual(def.maxValue)
+			}
+		}
+		for (const groove of TR808_PRESET_LIST) {
+			expect(TR808_KIT_LIST.some((kit) => kit.id === groove.kit)).toBe(true)
+		}
 	})
 
 	it("enforces hardware Q23 choke when Closed Hi-Hat interrupts Open Hi-Hat", () => {

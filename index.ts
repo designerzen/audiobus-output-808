@@ -11,6 +11,15 @@ export {
 	type TR808VoiceInfo
 } from "./src/parameters.ts"
 export {
+	resolveTR808Kit,
+	TR808_KIT_LIST,
+	TR808_KITS,
+	TR808_VOICE_PRESETS,
+	type TR808Kit,
+	type TR808Sound,
+	type TR808VoicePreset
+} from "./src/kits.ts"
+export {
 	TR808_PRESETS,
 	TR808_PRESET_LIST,
 	type StepState,

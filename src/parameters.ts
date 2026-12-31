@@ -90,75 +90,25 @@ export const TR808_MIDI_NOTE_MAP: Readonly<Record<number, TR808VoiceId>> = {
 	75: "cl"
 }
 
-/**
- * Schematic component & nominal frequency constants from the TR-808 Service Notes
- * and Werner / Abel / Smith (CCRMA) circuit analyses.
- */
+/** Reference values measured from the calibration machine (see docs/CALIBRATION.md). */
 export const TR808_SCHEMATIC = {
-	/** Common trigger pulse duration (IC6 monostable): 1 ms, swinging 4V (normal) to 14V (accent). */
+	/** Common trigger: 1 ms, 4 V (soft) to 14 V (full accent). */
 	triggerPulseSec: 0.001,
-	triggerMinVolts: 4.0,
-	triggerMaxVolts: 14.0,
-
-	/**
-	 * 6-oscillator hex Schmitt trigger metallic bank (HD14584).
-	 * Osc 1 & 2 (trimpots TM2, TM1) also feed the Cowbell.
-	 * All 6 feed Cymbal, Open Hi-Hat, and Closed Hi-Hat.
-	 */
-	metallicOscFreqsHz: [800.0, 540.0, 522.7, 369.6, 304.4, 205.3] as readonly number[],
-
-	/** Bass Drum (DAFx-14): C41=C42=15nF, R162=4.7k, R163=33k, R165=100R, R167=1M, VR6=500k. */
-	bd: {
-		nominalHz: 56.0,
-		q43AttackSec: 0.006,
-		q43FreqBoostRatio: 2.35,
-		r162: 4700,
-		r163: 33000,
-		c40: 1e-6,
-		c41: 15e-9,
-		c42: 15e-9
-	},
-
-	/** Snare Drum: Dual bridged-T shell resonators + HPF noise snare wires. */
-	sd: {
-		lowShellHz: 180.0,
-		highShellHz: 330.0,
-		noiseHpfHz: 2200.0
-	},
-
-	/** Toms & Congas: Shared bridged-T + pitch-bend cores with switched RC values. */
+	triggerMinVolts: 4,
+	triggerMaxVolts: 14,
+	/** Schmitt-trigger bank; the cowbell uses only the 823.9 and 558.5 Hz pair. */
+	metallicOscFreqsHz: [852.0, 823.92, 630.65, 558.48, 486.23, 345.47] as readonly number[],
+	bd: { attackHz: 133.4, attackSec: 0.005, nominalHz: 49.65 },
+	sd: { lowShellHz: 172.1, highShellHz: 340 },
 	toms: {
-		ltNominalHz: 92.0,
-		mtNominalHz: 136.0,
-		htNominalHz: 188.0,
-		lcNominalHz: 185.0,
-		mcNominalHz: 278.0,
-		hcNominalHz: 415.0
+		ltNominalHz: 88.4,
+		mtNominalHz: 135,
+		htNominalHz: 187,
+		lcNominalHz: 200.3,
+		mcNominalHz: 281,
+		hcNominalHz: 412.2
 	},
-
-	/** Rimshot & Claves: High-Q bridged-T resonators. */
-	rs: { lowHz: 455.0, highHz: 1667.0, hpfHz: 360.0 },
-	cl: { nominalHz: 2500.0 },
-
-	/** Hand Clap: 1 kHz active BPF + ~10.5 ms multi-burst sawtooth VCA + ~110 ms reverb VCA. */
-	cp: {
-		bpfHz: 1000.0,
-		bpfQ: 2.1,
-		burstIntervalSec: 0.0105,
-		burstCount: 3,
-		reverbDecaySec: 0.12
-	},
-
-	/** Maracas: Shared white noise -> HPF (~5.5 kHz) -> fast ~28 ms decay VCA. */
-	ma: { hpfHz: 5500.0, decaySec: 0.028 },
-
-	/** Cowbell (AES 2014): Osc 1+2 -> ~840 Hz active BPF -> dual-stage RC envelope (~50ms + ~480ms). */
-	cb: { bpfHz: 840.0, bpfQ: 2.7, fastDecaySec: 0.048, slowDecaySec: 0.46 },
-
-	/** Cymbal & Hi-Hats (ICMC/SMC 2014): Parallel 3440 Hz & 7100 Hz BPFs + ~10 kHz HPF + Swing VCA. */
-	cy: { bpf1Hz: 3440.0, bpf2Hz: 7100.0, hpfHz: 9600.0, minDecaySec: 0.35, maxDecaySec: 1.25 },
-	oh: { hpfHz: 7200.0, minDecaySec: 0.09, maxDecaySec: 0.62 },
-	ch: { hpfHz: 7800.0, decaySec: 0.048 }
+	cl: { nominalHz: 2421.9 }
 } as const
 
 export interface TR808ParameterDef {
@@ -174,14 +124,14 @@ export const TR808_PARAMETERS = {
 	// Master section
 	volume: { defaultValue: 0.85, minValue: 0, maxValue: 1, step: 0.01, label: "Master Volume" },
 	accent: { defaultValue: 0.65, minValue: 0, maxValue: 1, step: 0.01, label: "Global Accent (VR3)" },
-	masterDrive: { defaultValue: 0.18, minValue: 0, maxValue: 1, step: 0.01, label: "Analog Bus Drive" },
-	stereoSpread: { defaultValue: 0.25, minValue: 0, maxValue: 1, step: 0.01, label: "Stereo Spread" },
+	masterDrive: { defaultValue: 0, minValue: 0, maxValue: 1, step: 0.01, label: "Analog Bus Drive" },
+	stereoSpread: { defaultValue: 0, minValue: 0, maxValue: 1, step: 0.01, label: "Stereo Spread" },
 	channel: { defaultValue: 0, minValue: 0, maxValue: 16, step: 1, label: "MIDI Channel" },
 
 	// Bass Drum (BD)
 	bdLevel: { defaultValue: 0.9, minValue: 0, maxValue: 1, step: 0.01, label: "BD Level (VR4)" },
-	bdTone: { defaultValue: 0.55, minValue: 0, maxValue: 1, step: 0.01, label: "BD Tone (VR5)" },
-	bdDecay: { defaultValue: 0.55, minValue: 0, maxValue: 1, step: 0.01, label: "BD Decay (VR6)" },
+	bdTone: { defaultValue: 0.5, minValue: 0, maxValue: 1, step: 0.01, label: "BD Tone (VR5)" },
+	bdDecay: { defaultValue: 0.5, minValue: 0, maxValue: 1, step: 0.01, label: "BD Decay (VR6)" },
 	bdTuning: { defaultValue: 0, minValue: -12, maxValue: 12, step: 0.1, label: "BD Tuning", unit: "st" },
 
 	// Snare Drum (SD)
@@ -190,41 +140,41 @@ export const TR808_PARAMETERS = {
 	sdSnappy: { defaultValue: 0.6, minValue: 0, maxValue: 1, step: 0.01, label: "SD Snappy" },
 
 	// Low Tom / Low Conga (LT / LC)
-	ltLevel: { defaultValue: 0.78, minValue: 0, maxValue: 1, step: 0.01, label: "LT / LC Level" },
+	ltLevel: { defaultValue: 0.8, minValue: 0, maxValue: 1, step: 0.01, label: "LT / LC Level" },
 	ltTuning: { defaultValue: 0.5, minValue: 0, maxValue: 1, step: 0.01, label: "LT / LC Tuning" },
 
 	// Mid Tom / Mid Conga (MT / MC)
-	mtLevel: { defaultValue: 0.78, minValue: 0, maxValue: 1, step: 0.01, label: "MT / MC Level" },
+	mtLevel: { defaultValue: 0.8, minValue: 0, maxValue: 1, step: 0.01, label: "MT / MC Level" },
 	mtTuning: { defaultValue: 0.5, minValue: 0, maxValue: 1, step: 0.01, label: "MT / MC Tuning" },
 
 	// High Tom / High Conga (HT / HC)
-	htLevel: { defaultValue: 0.78, minValue: 0, maxValue: 1, step: 0.01, label: "HT / HC Level" },
+	htLevel: { defaultValue: 0.8, minValue: 0, maxValue: 1, step: 0.01, label: "HT / HC Level" },
 	htTuning: { defaultValue: 0.5, minValue: 0, maxValue: 1, step: 0.01, label: "HT / HC Tuning" },
 
 	// Rim Shot / Claves (RS / CL)
-	rsLevel: { defaultValue: 0.75, minValue: 0, maxValue: 1, step: 0.01, label: "RS Level" },
-	clLevel: { defaultValue: 0.75, minValue: 0, maxValue: 1, step: 0.01, label: "CL Level" },
+	rsLevel: { defaultValue: 0.8, minValue: 0, maxValue: 1, step: 0.01, label: "RS Level" },
+	clLevel: { defaultValue: 0.8, minValue: 0, maxValue: 1, step: 0.01, label: "CL Level" },
 
 	// Hand Clap / Maracas (CP / MA)
-	cpLevel: { defaultValue: 0.82, minValue: 0, maxValue: 1, step: 0.01, label: "CP Level" },
-	cpReverb: { defaultValue: 0.55, minValue: 0, maxValue: 1, step: 0.01, label: "CP Reverb Tail" },
-	maLevel: { defaultValue: 0.7, minValue: 0, maxValue: 1, step: 0.01, label: "MA Level" },
+	cpLevel: { defaultValue: 0.8, minValue: 0, maxValue: 1, step: 0.01, label: "CP Level" },
+	cpReverb: { defaultValue: 0.5, minValue: 0, maxValue: 1, step: 0.01, label: "CP Reverb Tail" },
+	maLevel: { defaultValue: 0.8, minValue: 0, maxValue: 1, step: 0.01, label: "MA Level" },
 
 	// Cowbell (CB)
-	cbLevel: { defaultValue: 0.72, minValue: 0, maxValue: 1, step: 0.01, label: "CB Level" },
+	cbLevel: { defaultValue: 0.8, minValue: 0, maxValue: 1, step: 0.01, label: "CB Level" },
 	cbDecay: { defaultValue: 0.5, minValue: 0, maxValue: 1, step: 0.01, label: "CB Decay" },
 
 	// Cymbal (CY)
-	cyLevel: { defaultValue: 0.72, minValue: 0, maxValue: 1, step: 0.01, label: "CY Level" },
+	cyLevel: { defaultValue: 0.8, minValue: 0, maxValue: 1, step: 0.01, label: "CY Level" },
 	cyTone: { defaultValue: 0.5, minValue: 0, maxValue: 1, step: 0.01, label: "CY Tone" },
-	cyDecay: { defaultValue: 0.55, minValue: 0, maxValue: 1, step: 0.01, label: "CY Decay" },
+	cyDecay: { defaultValue: 0.5, minValue: 0, maxValue: 1, step: 0.01, label: "CY Decay" },
 
 	// Open Hi-Hat (OH)
-	ohLevel: { defaultValue: 0.76, minValue: 0, maxValue: 1, step: 0.01, label: "OH Level" },
-	ohDecay: { defaultValue: 0.45, minValue: 0, maxValue: 1, step: 0.01, label: "OH Decay" },
+	ohLevel: { defaultValue: 0.8, minValue: 0, maxValue: 1, step: 0.01, label: "OH Level" },
+	ohDecay: { defaultValue: 0.5, minValue: 0, maxValue: 1, step: 0.01, label: "OH Decay" },
 
 	// Closed Hi-Hat (CH)
-	chLevel: { defaultValue: 0.78, minValue: 0, maxValue: 1, step: 0.01, label: "CH Level" }
+	chLevel: { defaultValue: 0.8, minValue: 0, maxValue: 1, step: 0.01, label: "CH Level" }
 } as const satisfies Record<string, TR808ParameterDef>
 
 export type TR808ParameterKey = keyof typeof TR808_PARAMETERS

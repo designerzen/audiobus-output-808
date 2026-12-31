@@ -138,14 +138,13 @@ export class TR808Engine extends EventTarget {
 		}
 		const now = this.context.currentTime
 		const targetTime = Math.max(now, at)
-		const offsetFrames =
-			targetTime > now ? Math.round((targetTime - now) * this.context.sampleRate) : 0
 		const clampedVelocity = Math.max(0.01, Math.min(1, velocity))
 		node.port.postMessage({
 			type: "trigger",
 			voice,
 			velocity: clampedVelocity,
-			offsetFrames
+			// Absolute, so delivery latency on the message port cannot shift the hit.
+			atFrame: at > now ? Math.round(at * this.context.sampleRate) : 0
 		})
 		this.dispatchEvent(
 			new CustomEvent<TR808TriggerDetail>(EVENT_TR808_TRIGGER, {

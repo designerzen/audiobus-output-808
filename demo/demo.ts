@@ -1,4 +1,4 @@
-import { TR808_PRESET_LIST, type TR808Element } from "../index.ts"
+import { TR808_KIT_LIST, TR808_PRESET_LIST, type TR808Element } from "../index.ts"
 
 const machine = document.querySelector<TR808Element>("#machine")!
 const presetGrid = document.querySelector<HTMLElement>("#preset-grid")!
@@ -43,6 +43,21 @@ machine.addEventListener("tr808-preset", (event) => {
 		setActiveCard(detail.id)
 	}
 })
+
+const kitGrid = document.querySelector<HTMLElement>("#kit-grid")!
+for (const kit of TR808_KIT_LIST) {
+	const btn = document.createElement("button")
+	btn.type = "button"
+	btn.className = "preset-card"
+	btn.innerHTML = `<strong>${kit.name}</strong><span class="preset-desc">${kit.description}</span>`
+	btn.addEventListener("click", () => {
+		machine.loadKit(kit.id)
+		if (!machine.playing) {
+			void machine.trigger("bd", 0.9)
+		}
+	})
+	kitGrid.append(btn)
+}
 
 // Optional Web MIDI controller support
 midiBtn.addEventListener("click", async () => {
