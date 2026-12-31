@@ -233,6 +233,30 @@ describe("Roland TR-808 DSP Processor", () => {
 		}
 	})
 
+	it("instability changes quick hat repeats progressively and is off by default", () => {
+		const fs = 48000
+		expect(createDefaultTR808Settings().instability).toBe(0)
+		/** Closed hats every `gap` seconds; returns the level of each hit. */
+		const roll = (instability: number, gap: number) => {
+			const proc = createTestProcessor(fs)
+			return Array.from({ length: 8 }, () => {
+				proc.port.onmessage?.({ data: { type: "trigger", voice: "ch", velocity: 0.8 } })
+				const { left } = renderAudio(proc, Math.round(fs * gap), { ...clean, instability })
+				expect(left.every(Number.isFinite)).toBe(true)
+				return { attack: rms(left, 0, 480), tail: rms(left, 1440, 2400) }
+			})
+		}
+		const mean = (hits: { attack: number; tail: number }[]) =>
+			hits.slice(2).reduce((sum, h) => sum + h.tail / h.attack, 0) / (hits.length - 2)
+		// Fast repeats sustain more relative to their attack than well-spaced ones.
+		expect(mean(roll(1, 0.06)) / mean(roll(1, 0.8))).toBeGreaterThan(1.15)
+		expect(mean(roll(0, 0.06)) / mean(roll(0, 0.8))).toBeLessThan(1.15)
+	})
+
+	it("kits leave instability alone", () => {
+		for (const kit of TR808_KIT_LIST) expect(resolveTR808Kit(kit.id)).not.toHaveProperty("instability")
+	})
+
 	it("enforces hardware Q23 choke when Closed Hi-Hat interrupts Open Hi-Hat", () => {
 		const fs = 48000
 		const openProc = createTestProcessor(fs)

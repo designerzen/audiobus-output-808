@@ -35,6 +35,16 @@ Median level difference over time (2 ms frames at the attack) and nine frequency
 
 Noise and the metal oscillators free-run, so those voices can never match a recording sample for sample.
 
+## Instability
+
+At 0 % (the default) the engine is the calibrated machine. Above that it adds:
+
+- **Unrecovered charge.** A hit that arrives before the voice has recovered (120 ms time constant) starts with a fuller envelope, a lower trigger and shifted filters. The two hats share this state.
+- **Supply dip.** Each hit, the kick most, briefly slows the six metal oscillators by unequal amounts.
+- **Wander.** The six oscillators drift slowly and independently, and each hit varies slightly in level and tone.
+
+These amounts are modelled on how the circuit behaves and set by judgement. They are not measured, because the recordings contain only isolated hits.
+
 ## Limits
 
 - The rim shot matches in spectrum and envelope, not waveform shape.

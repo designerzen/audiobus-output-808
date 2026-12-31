@@ -19,6 +19,7 @@ Every voice is modelled on the original circuit's topology and then calibrated a
 - `kit` / `loadKit(id)` picks a **sound** (`TR808_KIT_LIST`); it never touches the pattern.
 - `preset` / `loadPreset(id, applySound = true)` picks a **groove** (`TR808_PRESET_LIST`) and, by default, the kit it was written for.
 - Each instrument also has its own sound menu (`TR808_VOICE_PRESETS`).
+- `configure({ instability: 0.5 })`, or the **Unstable** switch and slider, makes hits vary and lets quick repeats change timbre, hats most of all. It is off by default, and kits leave it alone.
 - `hide-sequencer` leaves only the instrument panel.
 
 ## Development

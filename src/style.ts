@@ -37,6 +37,8 @@ header { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 22px; }
 }
 .brand span { font-size: 11px; color: #cfc8b6; letter-spacing: .02em; }
 .scope { width: 150px; height: 44px; border-radius: 5px; background: #11110f; box-shadow: inset 0 0 0 1px #000, 0 1px 0 #4a4843; }
+.instability { gap: 0; }
+.instability .check, .instability .range { height: 24px; }
 .masters { display: flex; gap: 6px; }
 .masters .knob { width: 54px; }
 

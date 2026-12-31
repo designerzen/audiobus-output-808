@@ -185,6 +185,8 @@ export class TR808Element extends BaseElement {
 
 	private readonly knobs = new Map<TR808ParameterKey, Knob>()
 	private kitSelect?: HTMLSelectElement
+	/** Amount the Unstable switch turns back on to. */
+	private lastInstability = 0.5
 	private readonly patchSelects = new Map<TR808VoiceId, HTMLSelectElement>()
 	private readonly strips = new Map<TR808VoiceId, HTMLElement>()
 	private readonly rows = new Map<
@@ -580,6 +582,13 @@ export class TR808Element extends BaseElement {
 	private syncAllControls(): void {
 		const current = this.options
 		for (const [key, knob] of this.knobs) knob.set(current[key])
+		const unstable = this.root.querySelector<HTMLInputElement>("#unstable")
+		if (unstable) {
+			const percent = String(Math.round(current.instability * 100))
+			unstable.checked = current.instability > 0
+			this.root.querySelector<HTMLInputElement>("#instability")!.value = percent
+			this.root.querySelector<HTMLOutputElement>("#instability-val")!.value = `${percent}%`
+		}
 		if (this.kitSelect) this.kitSelect.value = this.currentKit?.id ?? ""
 		for (const [voice, select] of this.patchSelects) {
 			const index = TR808_VOICE_PRESETS[voice]!.findIndex((p) => this.soundMatches(p.settings))
@@ -632,6 +641,10 @@ export class TR808Element extends BaseElement {
 					</div>
 				</div>
 				<canvas class="scope" width="300" height="88" aria-hidden="true"></canvas>
+				<div class="field instability">
+					<label class="check" title="Lets hits vary like ageing hardware. Quick repeats, hats most of all, change timbre."><input type="checkbox" id="unstable"> Unstable</label>
+					<span class="range"><input type="range" id="instability" min="0" max="100" step="1" aria-label="Instability amount"><output id="instability-val"></output></span>
+				</div>
 				<div class="masters"></div>
 			</header>
 			<div class="strips"></div>
@@ -818,6 +831,22 @@ export class TR808Element extends BaseElement {
 				{ signal }
 			)
 		}
+
+		const unstable = this.root.querySelector<HTMLInputElement>("#unstable")
+		const instability = this.root.querySelector<HTMLInputElement>("#instability")
+		unstable?.addEventListener(
+			"change",
+			() => {
+				if (!unstable.checked) this.lastInstability = this.options.instability || 0.5
+				this.configure({ instability: unstable.checked ? this.lastInstability : 0 })
+			},
+			{ signal }
+		)
+		instability?.addEventListener(
+			"input",
+			() => this.configure({ instability: Number(instability.value) / 100 }),
+			{ signal }
+		)
 
 		for (const [voice, select] of this.patchSelects) {
 			select.addEventListener(

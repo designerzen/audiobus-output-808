@@ -126,6 +126,8 @@ export const TR808_PARAMETERS = {
 	accent: { defaultValue: 0.65, minValue: 0, maxValue: 1, step: 0.01, label: "Global Accent (VR3)" },
 	masterDrive: { defaultValue: 0, minValue: 0, maxValue: 1, step: 0.01, label: "Analog Bus Drive" },
 	stereoSpread: { defaultValue: 0, minValue: 0, maxValue: 1, step: 0.01, label: "Stereo Spread" },
+	/** 0 is the calibrated machine; above it, hits vary and quick repeats change timbre. */
+	instability: { defaultValue: 0, minValue: 0, maxValue: 1, step: 0.01, label: "Instability" },
 	channel: { defaultValue: 0, minValue: 0, maxValue: 16, step: 1, label: "MIDI Channel" },
 
 	// Bass Drum (BD)

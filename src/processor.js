@@ -257,6 +257,31 @@ export default function registerTR808Processor(definitions, overrides) {
 		}
 	}
 
+	/**
+	 * Instability: how far the machine strays from its calibrated state at 100 %. Unlike CAL these
+	 * are modelled, not measured, because the reference recordings hold only isolated hits.
+	 */
+	const DRIFT = {
+		/** Time (s) a voice's capacitors need to recover from a hit; quicker hits find them charged. */
+		recoverySec: 0.12,
+		charge: 0.45,
+		chargeTone: 0.14,
+		chargeLevel: 0.2,
+		/** Hit-to-hit scatter. */
+		tone: 0.035,
+		level: 0.05,
+		/** Shared supply: each hit pulls it down and slows the metal oscillators. */
+		sagSec: 0.08,
+		sagHz: 0.022,
+		/** Slow, independent wander of the six metal oscillators. */
+		wanderSec: 3,
+		wanderHz: 0.009,
+		/** Oscillators do not all lean on the supply equally, so sag also changes their intervals. */
+		sagShare: [1, 0.55, 1.3, 0.75, 1.15, 0.4],
+		/** Bridged-T pitch is set by passive parts and moves far less than the metal filters. */
+		pitchShare: 0.12
+	}
+
 	const VOICE_PAN = {
 		bd: 0,
 		sd: 0,
@@ -470,6 +495,11 @@ export default function registerTR808Processor(definitions, overrides) {
 		}
 	}
 
+	/** Bridged-T share of a filter shift. */
+	function pitchOf(tone) {
+		return 1 + (tone - 1) * DRIFT.pitchShare
+	}
+
 	/** Six free-running Schmitt-trigger square oscillators. */
 	class MetalBank {
 		phase = [0, 0.17, 0.39, 0.61, 0.78, 0.91]
@@ -477,8 +507,26 @@ export default function registerTR808Processor(definitions, overrides) {
 		cowbell = 0
 
 		constructor(fs) {
-			this.inc = CAL.metal.hz.map((hz) => hz / fs)
+			this.base = CAL.metal.hz.map((hz) => hz / fs)
+			this.inc = this.base.slice()
+			this.wander = [0.7, -0.9, 0.3, -0.4, 1, -0.7]
 			this.duty = CAL.metal.hz.map((hz) => 0.5 - CAL.metal.skewSec * hz)
+		}
+
+		/** Set this block's oscillator rates; amount 0 is the calibrated bank. */
+		drift(amount, sag, sec, random) {
+			const k = Math.min(1, sec / DRIFT.wanderSec)
+			for (let i = 0; i < 6; i++) {
+				let shift = 0
+				if (amount > 0) {
+					// Mean-reverting random walk with unit variance.
+					const step = random() + random() + random()
+					this.wander[i] += Math.sqrt(2 * k) * step - k * this.wander[i]
+					const wander = Math.max(-2, Math.min(2, this.wander[i]))
+					shift = amount * (DRIFT.wanderHz * wander - DRIFT.sagHz * DRIFT.sagShare[i] * sag)
+				}
+				this.inc[i] = this.base[i] * (1 + shift)
+			}
 		}
 
 		next() {
@@ -511,6 +559,7 @@ export default function registerTR808Processor(definitions, overrides) {
 		leak = 0
 		tail = 0
 		gain = 0
+		pitch = 1
 
 		constructor(fs) {
 			this.fs = fs
@@ -520,11 +569,12 @@ export default function registerTR808Processor(definitions, overrides) {
 			this.tailDecay = decayOf(CAL.bd.tailTau, fs)
 		}
 
-		trigger(gain) {
+		trigger(gain, charge, tone) {
 			this.gain = gain
 			this.pulse.fire()
 			this.t = 0
-			this.leak = 1
+			this.leak = 1 + charge * 0.4
+			this.pitch = pitchOf(tone)
 			this.tail = gain
 			this.active = true
 		}
@@ -552,9 +602,11 @@ export default function registerTR808Processor(definitions, overrides) {
 				c.leakThreshold
 			const leak = u > 0 ? Math.min(8, c.leakGain * u) : 0
 			// Conductances add, so squared frequencies do.
-			const hz = Math.sqrt(
-				held * this.attackHz * this.attackHz + (1 - held) * this.hz * this.hz * (1 + leak)
-			)
+			const hz =
+				this.pitch *
+				Math.sqrt(
+					held * this.attackHz * this.attackHz + (1 - held) * this.hz * this.hz * (1 + leak)
+				)
 			const damp = Math.max(1, held + (1 - held) * (this.damp + c.leakDamp * leak))
 			this.tank.set(hz, (Math.PI * hz) / damp, this.fs)
 			const body = this.tank.tick(pulse * this.excite + c.tail * this.tail)
@@ -584,6 +636,7 @@ export default function registerTR808Processor(definitions, overrides) {
 		noiseHp = new Svf()
 		noiseLp = new Svf()
 		env = 0
+		peak = 1
 		wait = 0
 		gain = 0
 		noiseGain = 0
@@ -593,15 +646,19 @@ export default function registerTR808Processor(definitions, overrides) {
 			const c = CAL.sd
 			this.fs = fs
 			this.pulse = new Pulse(fs)
-			this.low.set(c.lowHz, ringQ(c.lowHz, c.lowTau), fs)
-			this.high.set(c.highHz, ringQ(c.highHz, c.highTau), fs)
 			this.clickPole.tau(c.clickTau, fs)
-			this.noiseHp.set(c.noiseHpHz, c.noiseHpQ, fs)
 			this.noiseLp.set(c.noiseLpHz, c.noiseLpQ, fs)
 			this.noiseDecay = decayOf(c.noiseTau, fs)
 		}
 
-		trigger(gain) {
+		trigger(gain, charge, tone) {
+			const c = CAL.sd
+			const lowHz = c.lowHz * pitchOf(tone)
+			const highHz = c.highHz * pitchOf(tone)
+			this.low.set(lowHz, ringQ(lowHz, c.lowTau), this.fs)
+			this.high.set(highHz, ringQ(highHz, c.highTau), this.fs)
+			this.noiseHp.set(c.noiseHpHz * tone, c.noiseHpQ, this.fs)
+			this.peak = 1 + charge
 			this.gain = gain
 			this.pulse.fire()
 			this.wait = CAL.sd.noiseDelay * this.fs
@@ -629,7 +686,7 @@ export default function registerTR808Processor(definitions, overrides) {
 			if (this.wait > 0) {
 				this.wait -= 1
 				if (this.wait <= 0) {
-					this.env = 1
+					this.env = this.peak
 					this.noiseGain = this.gain
 				}
 			}
@@ -661,6 +718,7 @@ export default function registerTR808Processor(definitions, overrides) {
 		glide = 0
 		env = 0
 		gain = 0
+		pitch = 1
 
 		constructor(fs, id, knobName) {
 			this.fs = fs
@@ -673,10 +731,11 @@ export default function registerTR808Processor(definitions, overrides) {
 			this.noiseDecay = decayOf(CAL.tomNoise.tau, fs)
 		}
 
-		trigger(gain) {
+		trigger(gain, charge, tone) {
+			this.pitch = pitchOf(tone)
 			this.gain = gain
 			this.pulse.fire()
-			this.glide = 1
+			this.glide = 1 + charge
 			this.env = gain
 			this.active = true
 		}
@@ -694,7 +753,7 @@ export default function registerTR808Processor(definitions, overrides) {
 		next(noise) {
 			const c = this.cal
 			const pulse = this.pulse.next() * this.gain
-			const hz = this.hz * (1 + this.bend * this.glide)
+			const hz = this.hz * this.pitch * (1 + this.bend * this.glide)
 			this.glide *= this.glideDecay
 			this.tank.set(hz, ringQ(hz, c.tau), this.fs)
 			this.tank.tick(pulse)
@@ -731,14 +790,18 @@ export default function registerTR808Processor(definitions, overrides) {
 		constructor(fs) {
 			const c = CAL.rs
 			this.pulse = new Pulse(fs)
-			this.a.set(c.f1, ringQ(c.f1, c.t1), fs)
-			this.b.set(c.f2, ringQ(c.f2, c.t2), fs)
+			this.fs = fs
 			this.hpf.hz(c.hpfHz, fs)
 			this.lpf.hz(c.lpfHz, fs)
 			this.decay = decayOf(c.tau, fs)
 		}
 
-		trigger(gain) {
+		trigger(gain, _charge, tone) {
+			const c = CAL.rs
+			const f1 = c.f1 * pitchOf(tone)
+			const f2 = c.f2 * pitchOf(tone)
+			this.a.set(f1, ringQ(f1, c.t1), this.fs)
+			this.b.set(f2, ringQ(f2, c.t2), this.fs)
 			this.gain = gain
 			this.env = 1
 			this.pulse.fire()
@@ -782,12 +845,13 @@ export default function registerTR808Processor(definitions, overrides) {
 		constructor(fs) {
 			const c = CAL.cl
 			this.pulse = new Pulse(fs, c.pulse)
-			// A pulse shorter than PULSE_SEC excites the tank in proportion to its area.
-			this.tank.set(c.hz, ringQ(c.hz, c.tau), fs)
+			this.fs = fs
 			this.clickPole.tau(0.00003, fs)
 		}
 
-		trigger(gain) {
+		trigger(gain, _charge, tone) {
+			const hz = CAL.cl.hz * pitchOf(tone)
+			this.tank.set(hz, ringQ(hz, CAL.cl.tau), this.fs)
 			this.gain = gain
 			this.pulse.fire()
 			this.active = true
@@ -827,13 +891,13 @@ export default function registerTR808Processor(definitions, overrides) {
 		constructor(fs) {
 			const c = CAL.cp
 			this.fs = fs
-			this.bpf.set(c.bpHz, c.bpQ, fs)
 			this.lpf.set(c.lpHz, c.lpQ, fs)
 			this.burstDecay = decayOf(c.burstTau, fs)
 			this.lastDecay = decayOf(c.lastTau, fs)
 		}
 
-		trigger(gain) {
+		trigger(gain, _charge, tone) {
+			this.bpf.set(CAL.cp.bpHz * tone, CAL.cp.bpQ, this.fs)
 			this.gain = gain * CAL.cp.gain
 			this.t = 0
 			this.index = 0
@@ -884,13 +948,13 @@ export default function registerTR808Processor(definitions, overrides) {
 		constructor(fs) {
 			const c = CAL.ma
 			this.fs = fs
-			this.hpf.set(c.hpHz, c.hpQ, fs)
 			this.lpf.set(c.lpHz, c.lpQ, fs)
 			this.attack = 1 - decayOf(c.attack, fs)
 			this.release = decayOf(c.release, fs)
 		}
 
-		trigger(gain) {
+		trigger(gain, _charge, tone) {
+			this.hpf.set(CAL.ma.hpHz * tone, CAL.ma.hpQ, this.fs)
 			this.gain = gain * CAL.ma.gain
 			this.t = 0
 			this.active = true
@@ -927,16 +991,16 @@ export default function registerTR808Processor(definitions, overrides) {
 		constructor(fs) {
 			const c = CAL.cb
 			this.fs = fs
-			this.bpf.set(c.bpHz, c.bpQ, fs)
 			this.hpf.hz(c.hpHz, fs)
 			this.rise.tau(c.attack, fs)
 			this.fastDecay = decayOf(c.fastTau, fs)
 		}
 
-		trigger(gain) {
+		trigger(gain, charge, tone) {
+			this.bpf.set(CAL.cb.bpHz * tone, CAL.cb.bpQ, this.fs)
 			this.gain = gain * CAL.cb.gain
 			this.fast = CAL.cb.fastGain
-			this.slow = CAL.cb.slowGain
+			this.slow = CAL.cb.slowGain * (1 + charge)
 			this.active = true
 		}
 
@@ -980,18 +1044,19 @@ export default function registerTR808Processor(definitions, overrides) {
 		constructor(fs) {
 			const c = CAL.cy
 			this.fs = fs
-			this.low.set(c.lowHz, c.lowQ, fs)
 			this.lowHp.set(c.lowHpHz, c.lowHpQ, fs)
-			this.high.set(c.highHz, c.highQ, fs)
 			this.highHp.set(c.highHpHz, c.highHpQ, fs)
-			this.air.set(c.airHz, c.airQ, fs)
 			this.airHp.set(c.airHpHz, c.airHpQ, fs)
 			this.airDecay = decayOf(c.airTau, fs)
 		}
 
-		trigger(gain) {
+		trigger(gain, charge, tone) {
+			const c = CAL.cy
+			this.low.set(c.lowHz * tone, c.lowQ, this.fs)
+			this.high.set(c.highHz * tone, c.highQ, this.fs)
+			this.air.set(c.airHz * tone, c.airQ, this.fs)
 			this.gain = gain
-			this.eLow = this.eHigh = this.eAir = 1
+			this.eLow = this.eHigh = this.eAir = 1 + charge
 			this.active = true
 		}
 
@@ -1044,16 +1109,17 @@ export default function registerTR808Processor(definitions, overrides) {
 		constructor(fs) {
 			const c = CAL.oh
 			this.fs = fs
-			this.bpf.set(c.bpHz, c.bpQ, fs)
-			this.hpf.set(c.hpHz, c.hpQ, fs)
 			this.rise.tau(c.attack, fs)
 			// Q23 discharges the envelope capacitor when the closed hat fires.
 			this.chokeDecay = decayOf(0.003, fs)
 		}
 
-		trigger(gain) {
+		trigger(gain, charge, tone) {
+			const c = CAL.oh
+			this.bpf.set(c.bpHz * tone, c.bpQ, this.fs)
+			this.hpf.set(c.hpHz * tone, c.hpQ, this.fs)
 			this.gain = gain * CAL.oh.gain
-			this.env = 1
+			this.env = 1 + charge
 			this.choked = false
 			this.active = true
 		}
@@ -1094,15 +1160,17 @@ export default function registerTR808Processor(definitions, overrides) {
 
 		constructor(fs) {
 			const c = CAL.ch
-			this.hpf.set(c.hpHz, c.hpQ, fs)
+			this.fs = fs
 			this.hp1.hz(c.hp1Hz, fs)
 			this.rise.tau(c.attack, fs)
-			this.decay = decayOf(c.tau, fs)
 		}
 
-		trigger(gain) {
+		trigger(gain, charge, tone) {
+			this.hpf.set(CAL.ch.hpHz * tone, CAL.ch.hpQ, this.fs)
 			this.gain = gain * CAL.ch.gain
-			this.env = 1
+			this.env = 1 + charge
+			// This decay has almost no threshold, so extra charge has to lengthen it directly.
+			this.decay = decayOf(CAL.ch.tau * (1 + charge), this.fs)
 			this.active = true
 		}
 
@@ -1148,6 +1216,7 @@ export default function registerTR808Processor(definitions, overrides) {
 		constructor() {
 			super()
 			const fs = sampleRate
+			this.fs = fs
 			this.noise = new Noise(fs)
 			this.metal = new MetalBank(fs)
 			this.voices = {
@@ -1189,6 +1258,15 @@ export default function registerTR808Processor(definitions, overrides) {
 			this.destroyed = false
 			this.accent = definitions.accent.defaultValue
 			this.scheduled = []
+			this.instability = definitions.instability.defaultValue
+			// Separate from the audio noise, so using it cannot change the calibrated voices.
+			this.scatter = new Noise(44100)
+			this.random = () => this.scatter.next()
+			this.clock = 0
+			this.sag = 0
+			this.sagDecay = decayOf(DRIFT.sagSec, fs)
+			/** Unrecovered charge per voice, as { level, at }. */
+			this.charge = {}
 			this.port.onmessage = (event) => this.handleMessage(event.data)
 		}
 
@@ -1203,7 +1281,25 @@ export default function registerTR808Processor(definitions, overrides) {
 			const voice = this.voices[id]
 			if (!voice) return
 			if (id === "ch") this.voices.oh.choke()
-			voice.trigger(this.velocityToVolts(velocity) / 14)
+			const gain = this.velocityToVolts(velocity) / 14
+			const amount = this.instability
+			// Both hats hang off the same metal bank and trigger rail, so they disturb each other.
+			const store = (this.charge[id === "oh" ? "ch" : id] ??= { level: 0, at: 0 })
+			const left =
+				store.level * Math.exp((store.at - this.clock) / (DRIFT.recoverySec * this.fs))
+			store.level = left + gain
+			store.at = this.clock
+			this.sag = Math.min(1.5, this.sag + gain * (id === "bd" ? 1 : 0.35))
+			if (amount <= 0) {
+				voice.trigger(gain, 0, 1)
+				return
+			}
+			const residue = Math.min(1, left)
+			const tone =
+				1 + amount * (DRIFT.chargeTone * residue + DRIFT.tone * this.random())
+			const level =
+				1 - amount * (DRIFT.chargeLevel * residue + DRIFT.level * this.random())
+			voice.trigger(gain * level, amount * DRIFT.charge * residue, tone)
 		}
 
 		schedule(id, velocity, offsetFrames) {
@@ -1234,6 +1330,8 @@ export default function registerTR808Processor(definitions, overrides) {
 
 		panic() {
 			this.scheduled.length = 0
+			this.charge = {}
+			this.sag = 0
 			for (const id of VOICE_IDS) this.voices[id].reset()
 		}
 
@@ -1257,6 +1355,8 @@ export default function registerTR808Processor(definitions, overrides) {
 			const outR = output[1] || outL
 
 			this.accent = parameters.accent[0]
+			this.instability = parameters.instability[0]
+			this.metal.drift(this.instability, this.sag, outL.length / this.fs, this.random)
 			const volume = parameters.volume[0]
 			const drive = parameters.masterDrive[0]
 			const spread = parameters.stereoSpread[0]
@@ -1277,6 +1377,8 @@ export default function registerTR808Processor(definitions, overrides) {
 			}
 
 			for (let i = 0; i < outL.length; i++) {
+				this.clock++
+				this.sag *= this.sagDecay
 				if (this.scheduled.length) this.runSchedule()
 				// Noise and oscillators free-run, so no two hits are identical.
 				const noise = this.noise.next()

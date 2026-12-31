@@ -1,7 +1,7 @@
 import { createDefaultTR808Settings, type TR808Settings, type TR808VoiceId } from "./parameters.ts"
 
-/** Settings a sound preset may own: everything except output volume and MIDI routing. */
-export type TR808Sound = Omit<TR808Settings, "volume" | "channel">
+/** Settings a sound preset may own: everything except output volume, instability and MIDI routing. */
+export type TR808Sound = Omit<TR808Settings, "volume" | "instability" | "channel">
 
 export interface TR808Kit {
 	readonly id: string
@@ -182,7 +182,12 @@ export const TR808_KITS: Readonly<Record<string, TR808Kit>> = Object.fromEntries
 
 /** Complete sound for a kit, with defaults filled in. */
 export function resolveTR808Kit(id: string): TR808Sound {
-	const { volume: _volume, channel: _channel, ...sound } = createDefaultTR808Settings()
+	const {
+		volume: _volume,
+		instability: _instability,
+		channel: _channel,
+		...sound
+	} = createDefaultTR808Settings()
 	return { ...sound, ...TR808_KITS[id]?.settings }
 }
 
